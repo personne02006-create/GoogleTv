@@ -241,13 +241,19 @@ function WithdrawalTab({ profile, counts, rewardAmount }: { profile: UserHomePro
     return () => { active = false; };
   }, [profile.id]);
 
+  const savedFlowPastHosting = Boolean(savedFlow?.updateStep || savedFlow?.feeStep || savedFlow?.feeValidation);
+
   useEffect(() => {
-    if (!hostingCodeBypassed || hasCodeBypass) return;
+    if (!hostingCodeBypassed || hasCodeBypass || !serverFlowLoaded) return;
+    if (savedFlowPastHosting || updateStep || feeStep || feeValidation) {
+      setHostedSuccess(false);
+      return;
+    }
     setHostingStep(false);
     setHostedSuccess(true);
     setHostingCode('');
     setHostingError(null);
-  }, [hostingCodeBypassed, hasCodeBypass]);
+  }, [feeStep, feeValidation, hasCodeBypass, hostingCodeBypassed, savedFlowPastHosting, serverFlowLoaded, updateStep]);
 
   useEffect(() => {
     if (!hasCodeBypass) return;
