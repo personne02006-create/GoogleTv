@@ -423,7 +423,7 @@ function WithdrawalTab({ profile, counts, rewardAmount }: { profile: UserHomePro
       else setErrorMessage('Votre demande n\u2019a pas pu être envoyée. Vérifiez les informations puis réessayez.');
       return;
     }
-    setLatestRequest({ id: typeof requestId === 'string' ? requestId : '', status: 'pending', amount: requestedAmount, dismissedAt: false });
+    setLatestRequest({ id: typeof requestId === 'string' ? requestId : '', status: 'pending', amount: requestedAmount, dismissedAt: false, acknowledgedAt: false });
     setAmount('');
     if (!hasCodeBypass) setWithdrawalCode('');
     setCodeStep(false);
