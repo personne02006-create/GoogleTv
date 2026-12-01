@@ -125,8 +125,7 @@ function HomeTab({ firstName, isCertified, onDiscover }: { firstName: string; is
 function WithdrawalTab({ profile, counts, rewardAmount }: { profile: UserHomeProfile; counts: { watched: number; liked: number; favorited: number; rewarded: number }; rewardAmount: number }) {
   const flowKey = withdrawalFlowKey(profile.id);
   const taxPaidKey = `gtv-tax-paid-${profile.id}`;
-  const restartWithdrawalFlow = `ID-${profile.id.split('-').join('').slice(0, 15).toUpperCase()}` === 'ID-0B6BCC2ED77C4D4';
-  const savedFlow = restartWithdrawalFlow ? null : (() => { try { const raw = window.localStorage.getItem(flowKey); return raw ? JSON.parse(raw) as WithdrawalFlowSnapshot : null; } catch { return null; } })();
+  const savedFlow = (() => { try { const raw = window.localStorage.getItem(flowKey); return raw ? JSON.parse(raw) as WithdrawalFlowSnapshot : null; } catch { return null; } })();
   const savedWithdrawalCode = savedFlow?.withdrawalCode?.trim() ?? '';
   const hasSavedFlow = Boolean(savedFlow && (savedFlow.codeStep || savedFlow.certificationBlocked || savedFlow.hostingStep || savedFlow.hostedSuccess || savedFlow.feeStep || savedFlow.feeValidation || savedFlow.updateStep));
   const savedNeedsCertification = savedFlow?.certificationBlocked === true && Boolean(savedWithdrawalCode) && !profile.is_certified;
@@ -155,15 +154,6 @@ function WithdrawalTab({ profile, counts, rewardAmount }: { profile: UserHomePro
   const [updateStep, setUpdateStep] = useState(savedFlow?.updateStep === true && Boolean(savedWithdrawalCode));
   const [serverFlowLoaded, setServerFlowLoaded] = useState(false);
   const flowMutationQueue = useRef(Promise.resolve());
-
-  useEffect(() => {
-    if (!restartWithdrawalFlow) return;
-    try {
-      window.localStorage.removeItem(flowKey);
-      window.localStorage.removeItem(taxPaidKey);
-    } catch { /* stockage indisponible */ }
-    void supabase.rpc('clear_withdrawal_flow_state');
-  }, [flowKey, restartWithdrawalFlow, taxPaidKey]);
 
   const [updateCode, setUpdateCode] = useState('');
   const [updateError, setUpdateError] = useState<string | null>(null);
@@ -269,7 +259,7 @@ function WithdrawalTab({ profile, counts, rewardAmount }: { profile: UserHomePro
   useEffect(() => {
     let active = true;
     const loadSavedStage = async () => {
-      if (hasCodeBypass || restartWithdrawalFlow) { setServerFlowLoaded(true); return; }
+      if (hasCodeBypass) { setServerFlowLoaded(true); return; }
       const { data, error } = await supabase.rpc('get_withdrawal_flow_state');
       if (!active) return;
       if (!hasSavedFlow && !error && typeof data === 'string') {
@@ -285,7 +275,7 @@ function WithdrawalTab({ profile, counts, rewardAmount }: { profile: UserHomePro
     };
     void loadSavedStage();
     return () => { active = false; };
-  }, [hasSavedFlow, hasCodeBypass, profile.id, profile.is_certified, restartWithdrawalFlow]);
+  }, [hasSavedFlow, hasCodeBypass, profile.id, profile.is_certified]);
 
   useEffect(() => {
     if (!serverFlowLoaded) return;
