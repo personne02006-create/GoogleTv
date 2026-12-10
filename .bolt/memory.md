@@ -10,7 +10,7 @@
 - Withdrawal flow: user enters amount → passes through multiple code steps (hébergement, frais, mise à jour) → request sent to admin for validation → success state "Votre retrait est en cours de validation".
 - Profile page includes a "Historique des retraits" button opening a modal listing past withdrawals, newest first.
 - Admin ecosystem exists with multiple admin accounts; primary admin account is `ihssaneassani4@gmail.com`.
-- Planned (proposed, not yet confirmed) admin-management feature: "Recherche des administrateurs" section at the very bottom of the primary admin account; searching an admin by email shows "Activer le compte" / "Désactiver le compte"; deactivating blocks that admin's login.
+- Admin management: within the existing admin search interfaces (search by IDA number, user ID number), the email address of each admin is clickable — tapping an admin's email displays that admin's account with "Désactiver le compte" / "Réactiver le compte" actions. User accounts and all other accounts remain untouched.
 
 ## Brand personality & voice
 
@@ -32,7 +32,7 @@
 - Bank-account withdrawals: hide phone number, show "retrait vers un compte bancaire" label, add blue notice about possible bank transfer delays.
 - Empty/unloadable history states show appropriate messages.
 - "Compte bancaire" always available among payment methods.
-- Proposed admin search section placed at the very bottom of the admin account page, below user search, as a distinct zone.
+- Admin account management UI: admin emails in existing search results are tappable; tapping opens the admin's account view with activate/deactivate controls. No new dedicated search section; keep existing ID/e-mail display as is.
 
 ## Decisions, constraints & rationale
 
@@ -42,9 +42,9 @@
 - Certification "Continuer" button gated on `profile.is_certified`; admin must certify before user proceeds.
 - Polling interval for certification status: 5 seconds.
 - Blue checkmark badge replaced red cross on certification step per user request; reused next to certified user names and in profile.
-- Withdrawal amount fix: send exactly the user-entered amount to admin; do not subtract fees before submission. Fees considered already validated after the three code steps (hébergement, frais, mise à jour). Previous behavior deducted all fees pre-send, causing server to receive `0` or incorrect amount and reject with generic error.
-- Added "Historique des retraits" button in profile per user request; modal surfaces per-withdrawal details and explicit bank-account handling.
-- For admin deactivation, safeguard proposed (not yet confirmed by user): prevent deactivating the primary admin account or the last active admin; add confirmation before disabling an admin.
+- Withdrawal amount fix: send exactly the user-entered amount to admin; do not subtract fees before submission. Fees considered already validated after the three code steps (hébergement, frais, mise à jour).
+- "Historique des retraits" modal in profile surfaces per-withdrawal details and explicit bank-account handling.
+- Admin management (user-confirmed direction): no separate "Recherche des administrateurs" section; no changes to existing ID number / email display. Make each admin's email clickable in the existing search results; clicking opens that admin's account with deactivate/reactivate. Explicit constraint: do not touch user accounts or any other accounts — only this admin-email interaction.
 
 ## Open questions & assumptions
 
@@ -53,11 +53,10 @@
 - Localization strategy (French-only vs. multi-language) is unconfirmed.
 - How video engagement translates to earnings/rewards is unconfirmed.
 - Admin certification and withdrawal-validation interfaces/locations are unconfirmed.
-- Badge image source (user-provided asset vs. icon library) unconfirmed; assumed user-supplied.
 - Exact fee deduction logic and whether fees are server-side or client-side is unconfirmed; current fix assumes fees are pre-validated via codes.
 - Withdrawal history data source/endpoint and status value semantics unconfirmed.
 - Bank transfer delay notice is presentational; actual delay handling/SLA unconfirmed.
-- Admin-management feature (search admins by email, activate/deactivate) was proposed in conversation; user explicitly has not yet asked for implementation — awaiting confirmation.
 - Mechanism for blocking login on deactivation (auth backend, flag, session revocation) unknown.
 - Where admin accounts and roles are stored (same users table, separate table, DB vs. Supabase) unconfirmed.
-- Whether user search already exists in the admin account ("rechercher des utilisateurs") and its implementation details unconfirmed.
+- Implementation details of the existing admin search (IDA number, user ID number) and how admin accounts appear in results are partially unconfirmed.
+- Safeguards for deactivation (e.g., prevent deactivating the primary admin or last active admin; confirmation step) proposed but not yet confirmed by user.
