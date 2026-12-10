@@ -44,10 +44,16 @@ export default function AdminPanel({ email, onSignOut }: AdminPanelProps) {
       setMessage(null);
       return;
     }
+    const searchValue = identifier.trim();
+    if (searchValue.includes('@') && !isWithdrawalManager) {
+      setError('La recherche par adresse e-mail n’est pas disponible. Utilisez un numéro d’identification.');
+      setFound(null);
+      setMessage(null);
+      return;
+    }
     setSearching(true);
     setError(null);
     setMessage(null);
-    const searchValue = identifier.trim();
     const { data, error: searchError } = searchValue.includes('@')
       ? await supabase.rpc('find_profile_by_identifier_for_admin', { p_identifier: searchValue })
       : await supabase.rpc('find_pending_profile_by_identifier', { p_identifier: searchValue });
