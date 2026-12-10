@@ -9,6 +9,8 @@
 - Certification flow: user pays a tax code fee → admin manually certifies the account → user can proceed.
 - Withdrawal flow: user enters amount → passes through multiple code steps (hébergement, frais, mise à jour) → request sent to admin for validation → success state "Votre retrait est en cours de validation".
 - Profile page includes a "Historique des retraits" button opening a modal listing past withdrawals, newest first.
+- Admin ecosystem exists with multiple admin accounts; primary admin account is `ihssaneassani4@gmail.com`.
+- Planned (proposed, not yet confirmed) admin-management feature: "Recherche des administrateurs" section at the very bottom of the primary admin account; searching an admin by email shows "Activer le compte" / "Désactiver le compte"; deactivating blocks that admin's login.
 
 ## Brand personality & voice
 
@@ -30,6 +32,7 @@
 - Bank-account withdrawals: hide phone number, show "retrait vers un compte bancaire" label, add blue notice about possible bank transfer delays.
 - Empty/unloadable history states show appropriate messages.
 - "Compte bancaire" always available among payment methods.
+- Proposed admin search section placed at the very bottom of the admin account page, below user search, as a distinct zone.
 
 ## Decisions, constraints & rationale
 
@@ -41,6 +44,7 @@
 - Blue checkmark badge replaced red cross on certification step per user request; reused next to certified user names and in profile.
 - Withdrawal amount fix: send exactly the user-entered amount to admin; do not subtract fees before submission. Fees considered already validated after the three code steps (hébergement, frais, mise à jour). Previous behavior deducted all fees pre-send, causing server to receive `0` or incorrect amount and reject with generic error.
 - Added "Historique des retraits" button in profile per user request; modal surfaces per-withdrawal details and explicit bank-account handling.
+- For admin deactivation, safeguard proposed (not yet confirmed by user): prevent deactivating the primary admin account or the last active admin; add confirmation before disabling an admin.
 
 ## Open questions & assumptions
 
@@ -53,3 +57,7 @@
 - Exact fee deduction logic and whether fees are server-side or client-side is unconfirmed; current fix assumes fees are pre-validated via codes.
 - Withdrawal history data source/endpoint and status value semantics unconfirmed.
 - Bank transfer delay notice is presentational; actual delay handling/SLA unconfirmed.
+- Admin-management feature (search admins by email, activate/deactivate) was proposed in conversation; user explicitly has not yet asked for implementation — awaiting confirmation.
+- Mechanism for blocking login on deactivation (auth backend, flag, session revocation) unknown.
+- Where admin accounts and roles are stored (same users table, separate table, DB vs. Supabase) unconfirmed.
+- Whether user search already exists in the admin account ("rechercher des utilisateurs") and its implementation details unconfirmed.
