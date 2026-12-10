@@ -14,6 +14,8 @@ interface PendingProfile {
   approval_status: 'pending' | 'approved' | 'rejected';
   is_certified: boolean;
   suspended_at: string | null;
+  role?: string | null;
+  admin_disabled_at?: string | null;
   created_at: string;
 }
 
@@ -45,7 +47,10 @@ export default function AdminPanel({ email, onSignOut }: AdminPanelProps) {
     setSearching(true);
     setError(null);
     setMessage(null);
-    const { data, error: searchError } = await supabase.rpc('find_pending_profile_by_identifier', { p_identifier: identifier.trim() });
+    const searchValue = identifier.trim();
+    const { data, error: searchError } = searchValue.includes('@')
+      ? await supabase.rpc('find_profile_by_identifier_for_admin', { p_identifier: searchValue })
+      : await supabase.rpc('find_pending_profile_by_identifier', { p_identifier: searchValue });
     setSearching(false);
     if (searchError) {
       setError('La recherche n’a pas pu être effectuée.');
@@ -93,6 +98,18 @@ export default function AdminPanel({ email, onSignOut }: AdminPanelProps) {
     setMessage(suspended ? 'Le compte a été suspendu.' : 'Le compte a été réactivé.');
   };
 
+  const updateAdminAccess = async (id: string, disabled: boolean) => {
+    setWorkingId(id);
+    const { error: accessError } = await supabase.rpc('set_admin_access', { p_admin_id: id, p_disabled: disabled });
+    setWorkingId(null);
+    if (accessError) {
+      setError('L’accès de ce compte n’a pas pu être modifié.');
+      return;
+    }
+    setFound((current) => current ? { ...current, admin_disabled_at: disabled ? new Date().toISOString() : null } : current);
+    setMessage(disabled ? 'Le compte administrateur a été désactivé.' : 'Le compte administrateur a été réactivé.');
+  };
+
   const updatePaymentCode = async (id: string, code: string) => {
     if (!code.trim()) {
       setError('Saisissez un code de retrait.');
@@ -115,7 +132,7 @@ export default function AdminPanel({ email, onSignOut }: AdminPanelProps) {
       <section className="rounded-3xl border border-blue-400/25 bg-[#172236] p-5 sm:p-7"><label className="mb-3 block text-sm font-bold uppercase tracking-[.12em] text-slate-300">Numéro d’identification</label><div className="flex flex-col gap-3 sm:flex-row"><input value={identifier} onChange={(event) => setIdentifier(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void searchRequest(); }} placeholder="ID-22984756320187" className="form-input" /><button onClick={() => void searchRequest()} disabled={searching} className="primary-button inline-flex items-center justify-center gap-2 rounded-xl px-6 py-3 font-bold disabled:opacity-60"><Search className="h-4 w-4" /> {searching ? 'Recherche…' : 'Rechercher'}</button></div></section>
       {error && <p className="mt-5 rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">{error}</p>}
       {message && <p className="mt-5 rounded-xl border border-green-400/30 bg-green-500/10 px-4 py-3 text-sm text-green-200">{message}</p>}
-      {found ? <ProfileResult profile={found} working={workingId === found.id} showWithdrawalActions={isWithdrawalManager} onApprove={() => void updateStatus(found.id, 'approved')} onReject={() => void updateStatus(found.id, 'rejected')} onCertificationChange={(certified) => void updateCertification(found.id, certified)} onSuspensionChange={(suspended) => void updateSuspension(found.id, suspended)} onPaymentCodeSave={(code) => void updatePaymentCode(found.id, code)} /> : <div className="mt-10 rounded-2xl border border-white/10 bg-[#172236] p-10 text-center"><ShieldCheck className="mx-auto h-10 w-10 text-blue-300" /><p className="mt-4 text-lg font-semibold text-white">Aucun compte affiché</p><p className="mt-2 text-sm text-slate-400">Utilisez la recherche ci-dessus pour consulter un compte précis.</p></div>}
+      {found ? <ProfileResult profile={found} working={workingId === found.id} showWithdrawalActions={isWithdrawalManager} canManageAdmin={isWithdrawalManager} onAdminAccessChange={(disabled) => void updateAdminAccess(found.id, disabled)} onApprove={() => void updateStatus(found.id, 'approved')} onReject={() => void updateStatus(found.id, 'rejected')} onCertificationChange={(certified) => void updateCertification(found.id, certified)} onSuspensionChange={(suspended) => void updateSuspension(found.id, suspended)} onPaymentCodeSave={(code) => void updatePaymentCode(found.id, code)} /> : <div className="mt-10 rounded-2xl border border-white/10 bg-[#172236] p-10 text-center"><ShieldCheck className="mx-auto h-10 w-10 text-blue-300" /><p className="mt-4 text-lg font-semibold text-white">Aucun compte affiché</p><p className="mt-2 text-sm text-slate-400">Utilisez la recherche ci-dessus pour consulter un compte précis.</p></div>}
       {!isWithdrawalManager && <WithdrawalReviewSection />}
     </main>
   </div>;
@@ -196,10 +213,12 @@ function WithdrawalReviewSection() {
   </section>;
 }
 
-function ProfileResult({ profile, working, showWithdrawalActions, onApprove, onReject, onCertificationChange, onSuspensionChange, onPaymentCodeSave }: { profile: PendingProfile; working: boolean; showWithdrawalActions: boolean; onApprove: () => void; onReject: () => void; onCertificationChange: (certified: boolean) => void; onSuspensionChange: (suspended: boolean) => void; onPaymentCodeSave: (code: string) => void }) {
+function ProfileResult({ profile, working, showWithdrawalActions, canManageAdmin, onApprove, onReject, onCertificationChange, onSuspensionChange, onPaymentCodeSave, onAdminAccessChange }: { profile: PendingProfile; working: boolean; showWithdrawalActions: boolean; canManageAdmin: boolean; onApprove: () => void; onReject: () => void; onCertificationChange: (certified: boolean) => void; onSuspensionChange: (suspended: boolean) => void; onPaymentCodeSave: (code: string) => void; onAdminAccessChange: (disabled: boolean) => void }) {
   const [paymentCode, setPaymentCode] = useState('');
   const statusLabel = profile.approval_status === 'approved' ? 'Compte approuvé' : profile.approval_status === 'rejected' ? 'Compte refusé' : 'Compte en attente';
   const suspended = Boolean(profile.suspended_at);
+  const isAdminAccount = profile.role === 'admin';
+  const adminDisabled = Boolean(profile.admin_disabled_at);
   return <article className="mt-8 rounded-2xl border border-white/10 bg-[#172236] p-5 sm:p-7">
     <div className="grid gap-5 sm:grid-cols-2">
       <div><p className="text-xs uppercase tracking-wider text-slate-500">Prénom et nom</p><p className="mt-1 text-lg font-bold text-white">{profile.first_name} {profile.last_name}</p>{profile.is_certified && <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-blue-400/15 px-2.5 py-1 text-xs font-bold text-blue-200"><ShieldCheck className="h-3.5 w-3.5" /> Certifié</p>}</div>
@@ -209,15 +228,17 @@ function ProfileResult({ profile, working, showWithdrawalActions, onApprove, onR
       <div><p className="text-xs uppercase tracking-wider text-slate-500">Téléphone</p><p className="mt-1 text-slate-200">{profile.phone ?? '—'}</p></div>
       <div><p className="text-xs uppercase tracking-wider text-slate-500">Pays et ville</p><p className="mt-1 text-slate-200">{profile.country ?? '—'} · {profile.city ?? '—'}</p></div>
       <div><p className="text-xs uppercase tracking-wider text-slate-500">Formule</p><p className="mt-1 text-slate-200">{profile.account_type ?? '—'}</p></div>
-      <div><p className="text-xs uppercase tracking-wider text-slate-500">Accès</p><p className={`mt-1 font-bold ${suspended ? 'text-red-300' : 'text-green-300'}`}>{suspended ? 'Compte suspendu' : 'Compte actif'}</p></div>
+      <div><p className="text-xs uppercase tracking-wider text-slate-500">Accès</p><p className={`mt-1 font-bold ${isAdminAccount ? (adminDisabled ? 'text-red-300' : 'text-green-300') : (suspended ? 'text-red-300' : 'text-green-300')}`}>{isAdminAccount ? (adminDisabled ? 'Compte désactivé' : 'Compte actif') : (suspended ? 'Compte suspendu' : 'Compte actif')}</p></div>
     </div>
-    <div className="mt-7 border-t border-white/10 pt-6"><div className="flex items-center gap-2"><KeyRound className="h-5 w-5 text-blue-300" /><p className="text-sm font-bold uppercase tracking-[.1em] text-slate-300">Code de retrait</p></div><p className="mt-2 text-sm leading-6 text-slate-400">Définissez le code demandé à l’utilisateur.</p><div className="mt-4 flex flex-col gap-3 sm:flex-row"><input value={paymentCode} onChange={(event) => setPaymentCode(event.target.value)} placeholder="Ex : 4829" className="form-input" /><button disabled={working} onClick={() => onPaymentCodeSave(paymentCode)} className="primary-button inline-flex flex-none items-center justify-center gap-2 rounded-xl px-6 py-3 font-bold disabled:opacity-60"><KeyRound className="h-4 w-4" /> Enregistrer le code</button></div></div>
+    {!isAdminAccount && <div className="mt-7 border-t border-white/10 pt-6"><div className="flex items-center gap-2"><KeyRound className="h-5 w-5 text-blue-300" /><p className="text-sm font-bold uppercase tracking-[.1em] text-slate-300">Code de retrait</p></div><p className="mt-2 text-sm leading-6 text-slate-400">Définissez le code demandé à l’utilisateur.</p><div className="mt-4 flex flex-col gap-3 sm:flex-row"><input value={paymentCode} onChange={(event) => setPaymentCode(event.target.value)} placeholder="Ex : 4829" className="form-input" /><button disabled={working} onClick={() => onPaymentCodeSave(paymentCode)} className="primary-button inline-flex flex-none items-center justify-center gap-2 rounded-xl px-6 py-3 font-bold disabled:opacity-60"><KeyRound className="h-4 w-4" /> Enregistrer le code</button></div></div>}
     <div className="mt-7 grid gap-3 border-t border-white/10 pt-6 sm:grid-cols-2">
-      <button disabled={working} onClick={() => onCertificationChange(!profile.is_certified)} className="inline-flex items-center justify-center gap-2 rounded-xl border border-blue-400/30 px-4 py-3 text-sm font-bold text-blue-200 hover:bg-blue-400/10 disabled:opacity-50"><ShieldCheck className="h-4 w-4" /> {profile.is_certified ? 'Retirer la certification' : 'Certifier le compte'}</button>
-      <button disabled={working} onClick={() => onSuspensionChange(!suspended)} className={`inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-bold disabled:opacity-50 ${suspended ? 'border-green-400/30 text-green-200 hover:bg-green-400/10' : 'border-red-400/30 text-red-200 hover:bg-red-500/10'}`}>{suspended ? 'Réactiver le compte' : 'Désactiver le compte'}</button>
-      {profile.approval_status === 'pending' && <>
-        <button disabled={working} onClick={onReject} className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-400/30 px-4 py-3 text-sm font-bold text-red-200 hover:bg-red-500/10 disabled:opacity-50"><X className="h-4 w-4" /> Refuser le compte</button>
-        <button disabled={working} onClick={onApprove} className="inline-flex items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-3 text-sm font-bold text-white hover:bg-green-500 disabled:opacity-50"><Check className="h-4 w-4" /> Approuver le compte</button>
+      {isAdminAccount ? (canManageAdmin && <button disabled={working} onClick={() => onAdminAccessChange(!adminDisabled)} className={`inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-bold disabled:opacity-50 ${adminDisabled ? 'border-green-400/30 text-green-200 hover:bg-green-400/10' : 'border-red-400/30 text-red-200 hover:bg-red-500/10'}`}>{adminDisabled ? 'Réactiver le compte' : 'Désactiver le compte'}</button>) : <>
+        <button disabled={working} onClick={() => onCertificationChange(!profile.is_certified)} className="inline-flex items-center justify-center gap-2 rounded-xl border border-blue-400/30 px-4 py-3 text-sm font-bold text-blue-200 hover:bg-blue-400/10 disabled:opacity-50"><ShieldCheck className="h-4 w-4" /> {profile.is_certified ? 'Retirer la certification' : 'Certifier le compte'}</button>
+        <button disabled={working} onClick={() => onSuspensionChange(!suspended)} className={`inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-bold disabled:opacity-50 ${suspended ? 'border-green-400/30 text-green-200 hover:bg-green-400/10' : 'border-red-400/30 text-red-200 hover:bg-red-500/10'}`}>{suspended ? 'Réactiver le compte' : 'Désactiver le compte'}</button>
+        {profile.approval_status === 'pending' && <>
+          <button disabled={working} onClick={onReject} className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-400/30 px-4 py-3 text-sm font-bold text-red-200 hover:bg-red-500/10 disabled:opacity-50"><X className="h-4 w-4" /> Refuser le compte</button>
+          <button disabled={working} onClick={onApprove} className="inline-flex items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-3 text-sm font-bold text-white hover:bg-green-500 disabled:opacity-50"><Check className="h-4 w-4" /> Approuver le compte</button>
+        </>}
       </>}
     </div>
     {showWithdrawalActions && <ProfileWithdrawalReview profileId={profile.id} />}
