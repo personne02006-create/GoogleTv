@@ -94,9 +94,22 @@ export default function App() {
 
   const handleLogin = async (email: string, password: string) => {
     setAuthBusy(true); setAuthError(null);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) {
+      setAuthBusy(false);
+      setAuthError('Adresse e-mail ou mot de passe incorrect.');
+      return;
+    }
+    if (data.user) {
+      const { data: account, error: accountError } = await supabase.from('profiles').select('role, admin_disabled_at').eq('id', data.user.id).maybeSingle();
+      if (!accountError && account?.role === 'admin' && account.admin_disabled_at) {
+        await supabase.auth.signOut({ scope: 'local' });
+        setAuthBusy(false);
+        setAuthError('Veuillez réessayer.');
+        return;
+      }
+    }
     setAuthBusy(false);
-    if (error) { setAuthError('Adresse e-mail ou mot de passe incorrect.'); return; }
     setAuthMode(null); setToast('Connexion réussie.');
   };
 
@@ -178,12 +191,23 @@ export default function App() {
     setProfile(null);
     setToast('Vous êtes déconnecté.');
   };
+
+  useEffect(() => {
+    if (!user || profile?.role !== 'admin' || !profile.admin_disabled_at) return;
+    void supabase.auth.signOut({ scope: 'local' }).finally(() => {
+      setUser(null);
+      setProfile(null);
+      setAuthMode(null);
+      setAuthError(null);
+    });
+  }, [user?.id, profile?.role, profile?.admin_disabled_at]);
+
   const saveFavorite = async (title: string) => { if (!user) { openAuth('login'); return; } await toggleFavorite(title); };
   const scrollToDetails = () => { document.getElementById('details')?.scrollIntoView({ behavior: 'smooth' }); window.history.replaceState(null, '', '#details'); };
 
   if (authLoading || (user && profileLoading)) return <LoadingScreen />;
   if (user && profile?.role === 'admin' && !profile?.admin_disabled_at) return <AdminPanel email={user.email ?? 'administrateur'} onSignOut={() => void handleSignOut()} />;
-  if (user && profile?.role === 'admin' && profile?.admin_disabled_at) return <AdminDisabledScreen onSignOut={() => void handleSignOut()} />;
+  if (user && profile?.role === 'admin' && profile?.admin_disabled_at) return <LoadingScreen />;
   if (user && profile?.suspended_at) return <SuspendedScreen country={profile.country ?? ''} onSignOut={() => void handleSignOut()} />;
   if (user && profile?.approval_status !== 'approved') return <PendingScreen profile={profile} status={profile?.approval_status ?? 'pending'} onSignOut={() => void handleSignOut()} />;
   if (user && profile?.approval_status === 'approved') return <UserHome profile={profile} onSignOut={() => void handleSignOut()} />;
