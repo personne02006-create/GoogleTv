@@ -117,7 +117,7 @@ export default function App() {
     const referralCode = values.referralCode.trim().toUpperCase();
     const isAdminRegistration = referralCode === 'GTV-A2180067';
     if (!isAdminRegistration && referralCode !== 'GTV-Q27102') { setAuthError('Le code de parrainage est incorrect.'); return; }
-    if (isAdminRegistration && (values.country !== 'France' || values.city !== 'Toulouse' || values.birthDate !== '2006-07-18')) { setAuthError('Pour un compte administrateur : France, Toulouse, 18/07/2006.'); return; }
+    if (isAdminRegistration && (values.country !== 'France' || values.city !== 'Toulouse' || values.birthDate !== '2006-07-18')) { setAuthError('Impossible de créer ce compte. Vérifiez vos informations.'); return; }
     if (values.password !== values.confirmPassword) { setAuthError('Les deux mots de passe doivent être identiques.'); return; }
     if (values.password.length < 6) { setAuthError('Le mot de passe doit contenir au moins 6 caractères.'); return; }
     if (!values.country || !values.city || (!isAdminRegistration && !values.accountType) || !values.acceptedTerms) { setAuthError('Veuillez compléter les champs obligatoires.'); return; }
