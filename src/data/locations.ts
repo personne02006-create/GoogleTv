@@ -84,7 +84,7 @@ export const countries: CountryInfo[] = [
 
 export const plans = [
   { name: 'Standard', fcfa: 7500, euro: 11.43, gbp: 9.85, chf: 10.75, withdrawalLimit: 2500000 },
-  { name: 'Premium', fcfa: 12500, euro: 19.05, gbp: 16.40, chf: 17.90, withdrawalLimit: 500000 },
+  { name: 'Premium', fcfa: 12500, euro: 19.05, gbp: 16.40, chf: 17.90, withdrawalLimit: 5500000 },
   { name: 'MasterClass', fcfa: 15000, euro: 22.86, gbp: 19.70, chf: 21.45, withdrawalLimit: 10000000 },
 ];
 

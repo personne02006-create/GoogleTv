@@ -40,7 +40,7 @@
 
 - Framework: `vite-react`; build must pass after changes.
 - Two distinct withdrawal thresholds, deliberately separate:
-  - « Retrait obligatoire » trigger limit is **per account formula**: Standard = 2 500 000 XOF, Premium = 500 000 XOF, MasterClass = 10 000 000 XOF.
+  - « Retrait obligatoire » trigger limit is **per account formula**: Standard = 2 500 000 XOF, **Premium = 5 500 000 XOF** (user-corrected; previously 500 000), MasterClass = 10 000 000 XOF.
   - Minimum withdrawal amount in the form: **1 500 500 XOF** (independent of formula).
 - Certification "Continuer" button gated on `profile.is_certified`; polling interval 5 seconds.
 - Withdrawal amount: send exactly the user-entered amount to admin; do not subtract fees before submission (fees pre-validated via the three code steps).
@@ -50,13 +50,13 @@
 - Email search restriction: allowed only for the primary admin; other admins are refused (UI message plus database-level enforcement), limited to ID numbers.
 - **Admin account creation confidentiality (user-mandated):** the criteria/selections required to create an admin account are confidential. The form must never reveal, hint at, or explain them. Errors show only a generic refusal message. Confidential validation runs server-side. This is a permanent rule ("never divulge").
 - User accounts and all other flows (ID-number search, approval, certification, suspension, withdrawal codes) must remain untouched by admin-management work.
-- Pending user decision (offered, not yet confirmed): whether to align formula limits with the 1 500 500 XOF minimum (e.g., Premium limit → 1 500 500 XOF) or change the minimum; user must specify amounts per formula.
+- Pending user decision (offered, not yet confirmed): whether to align formula limits with the 1 500 500 XOF minimum or change the minimum; user must specify amounts per formula. Premium was already adjusted to 5 500 000 XOF via a separate correction.
 
 ## Open questions & assumptions
 
 - Full scope beyond withdrawal/certification and video engagement is unknown.
 - Certification cost (35 580 XOF) may be placeholder or configurable; source of truth unconfirmed.
-- Whether formula-based « Retrait obligatoire » limits (2 500 000 / 500 000 / 10 000 000 XOF) are hardcoded or configurable is unconfirmed; whether the 1 500 500 XOF minimum is hardcoded vs. configurable also unconfirmed.
+- Whether formula-based « Retrait obligatoire » limits (2 500 000 / 5 500 000 / 10 000 000 XOF) are hardcoded or configurable is unconfirmed; whether the 1 500 500 XOF minimum is hardcoded vs. configurable also unconfirmed.
 - Whether the pending alignment proposal (formula limits vs. minimum) will be applied, and with which values, awaits user confirmation.
 - Localization strategy (French-only vs. multi-language) is unconfirmed.
 - How video engagement translates to earnings/rewards is unconfirmed; semantics of "marking videos" per formula partially known.
