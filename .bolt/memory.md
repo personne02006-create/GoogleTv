@@ -8,6 +8,7 @@
 - Currency is XOF (West African CFA franc); regional financial / mobile-money context.
 - Certification flow: user pays a tax code fee → admin manually certifies the account → user can proceed.
 - Withdrawal flow: user enters amount → passes through multiple code steps (hébergement, frais, mise à jour) → request sent to admin for validation → success state "Votre retrait est en cours de validation".
+- Mandatory/minimum withdrawal threshold: **1 500 500 XOF** — withdrawal becomes available and minimum withdrawal amount both set to this value.
 - Profile page includes a "Historique des retraits" button opening a modal listing past withdrawals, newest first.
 - Admin ecosystem exists with multiple admin accounts; primary admin account is `ihssaneassani4@gmail.com`.
 - Admin management: search interfaces (by IDA/user ID number, plus email — see constraints). Tapping an admin's email displays that admin's account with "Désactiver le compte" / "Réactiver le compte" actions.
@@ -39,6 +40,7 @@
 - Framework: `vite-react`; build must pass after changes.
 - Certification "Continuer" button gated on `profile.is_certified`; polling interval 5 seconds.
 - Withdrawal amount: send exactly the user-entered amount to admin; do not subtract fees before submission (fees pre-validated via the three code steps).
+- Mandatory withdrawal / minimum withdrawal amount set to 1 500 500 XOF.
 - Admin management: no separate section; email clickable in existing search results opens that admin's account with deactivate/reactivate. Explicit constraint: do not touch user accounts or any other accounts.
 - Deactivation rules: only the primary admin may perform it; primary admin and one's own account cannot be deactivated; at least one active admin always preserved; deactivated admins lose panel access.
 - Deactivation UX: no dedicated blocked/warning screen at logout or login — silent disconnection, then generic error at the password step, so deactivation is not revealed.
@@ -50,6 +52,7 @@
 
 - Full scope beyond withdrawal/certification and video engagement is unknown.
 - Certification cost (35 580 XOF) may be placeholder or configurable; source of truth unconfirmed.
+- Source of the 1 500 500 XOF withdrawal threshold (hardcoded vs. configurable) unconfirmed.
 - Localization strategy (French-only vs. multi-language) is unconfirmed.
 - How video engagement translates to earnings/rewards is unconfirmed.
 - Admin certification and withdrawal-validation interfaces/locations are unconfirmed.
