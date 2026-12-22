@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Banknote, Check, Clock3, KeyRound, Loader2, LogOut, Search, ShieldCheck, X } from 'lucide-react';
+import { Banknote, Check, Clock3, Eye, KeyRound, Loader2, LogOut, Search, ShieldCheck, ThumbsUp, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 
 interface PendingProfile {
@@ -247,9 +247,103 @@ function ProfileResult({ profile, working, showWithdrawalActions, canManageAdmin
         </>}
       </>}
     </div>
+    {showWithdrawalActions && !isAdminAccount && <ProfileActivityTool profileId={profile.id} />}
     {showWithdrawalActions && <ProfileWithdrawalReview profileId={profile.id} />}
     <p className="mt-5 flex items-center gap-2 text-xs text-slate-500"><Clock3 className="h-3.5 w-3.5" /> Reçu le {new Date(profile.created_at).toLocaleDateString('fr-FR')}</p>
   </article>;
+}
+
+interface ActivitySummary { watched_count: number; liked_count: number; favorited_count: number; rewarded_count: number; }
+
+function ProfileActivityTool({ profileId }: { profileId: string }) {
+  const [summary, setSummary] = useState<ActivitySummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [watchedInput, setWatchedInput] = useState('');
+  const [likedInput, setLikedInput] = useState('');
+  const [favoritedInput, setFavoritedInput] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const loadSummary = () => {
+    setLoading(true);
+    setLoadError(false);
+    void supabase.rpc('get_user_video_activity_summary', { p_user_id: profileId }).then(({ data, error: summaryError }) => {
+      setLoading(false);
+      if (summaryError || !data || data.length === 0) { setLoadError(true); return; }
+      const row = data[0] as { watched_count: number | string; liked_count: number | string; favorited_count: number | string; rewarded_count: number | string };
+      setSummary({
+        watched_count: Number(row.watched_count),
+        liked_count: Number(row.liked_count),
+        favorited_count: Number(row.favorited_count),
+        rewarded_count: Number(row.rewarded_count),
+      });
+    });
+  };
+
+  useEffect(loadSummary, [profileId]);
+
+  const save = async () => {
+    const watched = parseInt(watchedInput, 10);
+    const liked = parseInt(likedInput, 10);
+    const favorited = parseInt(favoritedInput, 10);
+    if ((!watchedInput.trim() && !likedInput.trim() && !favoritedInput.trim())
+      || (watchedInput.trim() && (!Number.isFinite(watched) || watched < 0))
+      || (likedInput.trim() && (!Number.isFinite(liked) || liked < 0))
+      || (favoritedInput.trim() && (!Number.isFinite(favorited) || favorited < 0))) {
+      setError('Saisissez des nombres valides.');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    setMessage(null);
+    const { data, error: saveError } = await supabase.rpc('set_user_video_activity', {
+      p_user_id: profileId,
+      p_watched: watchedInput.trim() ? watched : 0,
+      p_liked: likedInput.trim() ? liked : 0,
+      p_favorited: favoritedInput.trim() ? favorited : 0,
+    });
+    setSaving(false);
+    if (saveError || !data || data.length === 0) {
+      setError('L’enregistrement n’a pas pu être effectué.');
+      return;
+    }
+    const row = data[0] as { watched_count: number | string; liked_count: number | string; favorited_count: number | string; rewarded_count: number | string };
+    setSummary({
+      watched_count: Number(row.watched_count),
+      liked_count: Number(row.liked_count),
+      favorited_count: Number(row.favorited_count),
+      rewarded_count: Number(row.rewarded_count),
+    });
+    setWatchedInput('');
+    setLikedInput('');
+    setFavoritedInput('');
+    setMessage('Les vidéos ont été enregistrées comme regardées, aimées et favorites. L’argent a été compté.');
+  };
+
+  return <div className="mt-7 border-t border-white/10 pt-6">
+    <div className="flex items-center gap-2"><Eye className="h-5 w-5 text-blue-300" /><p className="text-sm font-bold uppercase tracking-[.1em] text-slate-300">Activité des vidéos</p></div>
+    <p className="mt-2 text-sm text-slate-400">Écrivez le nombre de premières vidéos à considérer, puis enregistrez.</p>
+    {loading ? <div className="mt-5 flex items-center gap-2 text-sm text-slate-400"><Loader2 className="h-4 w-4 animate-spin text-blue-300" /> Chargement…</div>
+      : loadError ? <p className="mt-4 rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">Statistiques indisponibles pour le moment.</p>
+      : <>
+        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="rounded-2xl border border-white/10 bg-[#0b1524] p-4"><p className="text-xs uppercase tracking-wider text-slate-500">Vidéos regardées</p><p className="mt-2 text-2xl font-black text-white">{summary?.watched_count ?? 0}</p></div>
+          <div className="rounded-2xl border border-white/10 bg-[#0b1524] p-4"><p className="text-xs uppercase tracking-wider text-slate-500">Vidéos aimées</p><p className="mt-2 text-2xl font-black text-white">{summary?.liked_count ?? 0}</p></div>
+          <div className="rounded-2xl border border-white/10 bg-[#0b1524] p-4"><p className="text-xs uppercase tracking-wider text-slate-500">Vidéos favorites</p><p className="mt-2 text-2xl font-black text-white">{summary?.favorited_count ?? 0}</p></div>
+          <div className="rounded-2xl border border-white/10 bg-[#0b1524] p-4"><p className="text-xs uppercase tracking-wider text-slate-500">Récompensées</p><p className="mt-2 text-2xl font-black text-green-300">{summary?.rewarded_count ?? 0}</p></div>
+        </div>
+        <div className="mt-5 grid gap-3 sm:grid-cols-3">
+          <label className="block"><span className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-[.1em] text-slate-300"><Eye className="h-3.5 w-3.5" /> Nombre regardées</span><input type="number" min={0} value={watchedInput} onChange={(event) => setWatchedInput(event.target.value)} placeholder="Ex : 100" className="form-input" /></label>
+          <label className="block"><span className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-[.1em] text-slate-300"><ThumbsUp className="h-3.5 w-3.5" /> Nombre aimées</span><input type="number" min={0} value={likedInput} onChange={(event) => setLikedInput(event.target.value)} placeholder="Ex : 100" className="form-input" /></label>
+          <label className="block"><span className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-[.1em] text-slate-300"><ShieldCheck className="h-3.5 w-3.5" /> Nombre favorites</span><input type="number" min={0} value={favoritedInput} onChange={(event) => setFavoritedInput(event.target.value)} placeholder="Ex : 100" className="form-input" /></label>
+        </div>
+        <button disabled={saving} onClick={() => void save()} className="primary-button mt-4 inline-flex items-center justify-center gap-2 rounded-xl px-6 py-3 font-bold disabled:opacity-60">{saving ? <><Loader2 className="h-4 w-4 animate-spin" /> Enregistrement…</> : 'Enregistrer'}</button>
+      </>}
+    {error && <p className="mt-4 rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">{error}</p>}
+    {message && <p className="mt-4 rounded-xl border border-green-400/30 bg-green-500/10 px-4 py-3 text-sm text-green-200">{message}</p>}
+  </div>;
 }
 
 function ProfileWithdrawalReview({ profileId }: { profileId: string }) {
