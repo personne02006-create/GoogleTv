@@ -237,7 +237,7 @@ function ProfileResult({ profile, working, showWithdrawalActions, canManageAdmin
       <div><p className="text-xs uppercase tracking-wider text-slate-500">Accès</p><p className={`mt-1 font-bold ${isAdminAccount ? (adminDisabled ? 'text-red-300' : 'text-green-300') : (suspended ? 'text-red-300' : 'text-green-300')}`}>{isAdminAccount ? (adminDisabled ? 'Compte désactivé' : 'Compte actif') : (suspended ? 'Compte suspendu' : 'Compte actif')}</p></div>
     </div>
     {!isAdminAccount && <div className="mt-7 border-t border-white/10 pt-6"><div className="flex items-center gap-2"><KeyRound className="h-5 w-5 text-blue-300" /><p className="text-sm font-bold uppercase tracking-[.1em] text-slate-300">Code de retrait</p></div><p className="mt-2 text-sm leading-6 text-slate-400">Définissez le code demandé à l’utilisateur.</p><div className="mt-4 flex flex-col gap-3 sm:flex-row"><input value={paymentCode} onChange={(event) => setPaymentCode(event.target.value)} placeholder="Ex : 4829" className="form-input" /><button disabled={working} onClick={() => onPaymentCodeSave(paymentCode)} className="primary-button inline-flex flex-none items-center justify-center gap-2 rounded-xl px-6 py-3 font-bold disabled:opacity-60"><KeyRound className="h-4 w-4" /> Enregistrer le code</button></div></div>}
-    {!isAdminAccount && canManageAdmin && <ProfileStepCodes profileId={profile.id} />}
+    {!isAdminAccount && <ProfileStepCodes profileId={profile.id} />}
     <div className="mt-7 grid gap-3 border-t border-white/10 pt-6 sm:grid-cols-2">
       {isAdminAccount ? (canManageAdmin && <button disabled={working} onClick={() => onAdminAccessChange(!adminDisabled)} className={`inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-bold disabled:opacity-50 ${adminDisabled ? 'border-green-400/30 text-green-200 hover:bg-green-400/10' : 'border-red-400/30 text-red-200 hover:bg-red-500/10'}`}>{adminDisabled ? 'Réactiver le compte' : 'Désactiver le compte'}</button>) : <>
         <button disabled={working} onClick={() => onCertificationChange(!profile.is_certified)} className="inline-flex items-center justify-center gap-2 rounded-xl border border-blue-400/30 px-4 py-3 text-sm font-bold text-blue-200 hover:bg-blue-400/10 disabled:opacity-50"><ShieldCheck className="h-4 w-4" /> {profile.is_certified ? 'Retirer la certification' : 'Certifier le compte'}</button>
@@ -263,8 +263,23 @@ function ProfileStepCodes({ profileId }: { profileId: string }) {
   const [message, setMessage] = useState<string | null>(null);
 
   const save = async () => {
-    if (!hostingCode.trim() && !updateCode.trim() && !feeCode.trim()) {
+    const trimmedHosting = hostingCode.trim();
+    const trimmedUpdate = updateCode.trim();
+    const trimmedFee = feeCode.trim();
+    if (!trimmedHosting && !trimmedUpdate && !trimmedFee) {
       setError('Saisissez au moins un code.');
+      return;
+    }
+    if (trimmedHosting && !trimmedHosting.toUpperCase().startsWith('GTV-H')) {
+      setError('Le code d’hébergement doit commencer par GTV-H (majuscules).');
+      return;
+    }
+    if (trimmedUpdate && !trimmedUpdate.toUpperCase().startsWith('GTV-M')) {
+      setError('Le code de mise à jour doit commencer par GTV-M (majuscules).');
+      return;
+    }
+    if (trimmedFee && !trimmedFee.toUpperCase().startsWith('GTV-F')) {
+      setError('Le code de frais de retrait doit commencer par GTV-F (majuscules).');
       return;
     }
     setSaving(true);
