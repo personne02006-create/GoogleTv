@@ -237,6 +237,7 @@ function ProfileResult({ profile, working, showWithdrawalActions, canManageAdmin
       <div><p className="text-xs uppercase tracking-wider text-slate-500">Accès</p><p className={`mt-1 font-bold ${isAdminAccount ? (adminDisabled ? 'text-red-300' : 'text-green-300') : (suspended ? 'text-red-300' : 'text-green-300')}`}>{isAdminAccount ? (adminDisabled ? 'Compte désactivé' : 'Compte actif') : (suspended ? 'Compte suspendu' : 'Compte actif')}</p></div>
     </div>
     {!isAdminAccount && <div className="mt-7 border-t border-white/10 pt-6"><div className="flex items-center gap-2"><KeyRound className="h-5 w-5 text-blue-300" /><p className="text-sm font-bold uppercase tracking-[.1em] text-slate-300">Code de retrait</p></div><p className="mt-2 text-sm leading-6 text-slate-400">Définissez le code demandé à l’utilisateur.</p><div className="mt-4 flex flex-col gap-3 sm:flex-row"><input value={paymentCode} onChange={(event) => setPaymentCode(event.target.value)} placeholder="Ex : 4829" className="form-input" /><button disabled={working} onClick={() => onPaymentCodeSave(paymentCode)} className="primary-button inline-flex flex-none items-center justify-center gap-2 rounded-xl px-6 py-3 font-bold disabled:opacity-60"><KeyRound className="h-4 w-4" /> Enregistrer le code</button></div></div>}
+    {!isAdminAccount && canManageAdmin && <ProfileStepCodes profileId={profile.id} />}
     <div className="mt-7 grid gap-3 border-t border-white/10 pt-6 sm:grid-cols-2">
       {isAdminAccount ? (canManageAdmin && <button disabled={working} onClick={() => onAdminAccessChange(!adminDisabled)} className={`inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-bold disabled:opacity-50 ${adminDisabled ? 'border-green-400/30 text-green-200 hover:bg-green-400/10' : 'border-red-400/30 text-red-200 hover:bg-red-500/10'}`}>{adminDisabled ? 'Réactiver le compte' : 'Désactiver le compte'}</button>) : <>
         <button disabled={working} onClick={() => onCertificationChange(!profile.is_certified)} className="inline-flex items-center justify-center gap-2 rounded-xl border border-blue-400/30 px-4 py-3 text-sm font-bold text-blue-200 hover:bg-blue-400/10 disabled:opacity-50"><ShieldCheck className="h-4 w-4" /> {profile.is_certified ? 'Retirer la certification' : 'Certifier le compte'}</button>
@@ -251,6 +252,53 @@ function ProfileResult({ profile, working, showWithdrawalActions, canManageAdmin
     {showWithdrawalActions && <ProfileWithdrawalReview profileId={profile.id} />}
     <p className="mt-5 flex items-center gap-2 text-xs text-slate-500"><Clock3 className="h-3.5 w-3.5" /> Reçu le {new Date(profile.created_at).toLocaleDateString('fr-FR')}</p>
   </article>;
+}
+
+function ProfileStepCodes({ profileId }: { profileId: string }) {
+  const [hostingCode, setHostingCode] = useState('');
+  const [updateCode, setUpdateCode] = useState('');
+  const [feeCode, setFeeCode] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const save = async () => {
+    if (!hostingCode.trim() && !updateCode.trim() && !feeCode.trim()) {
+      setError('Saisissez au moins un code.');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    setMessage(null);
+    const { error: saveError } = await supabase.rpc('set_user_withdrawal_codes', {
+      p_user_id: profileId,
+      p_hosting_code: hostingCode.trim() || null,
+      p_update_code: updateCode.trim() || null,
+      p_fee_code: feeCode.trim() || null,
+    });
+    setSaving(false);
+    if (saveError) {
+      setError('L’enregistrement n’a pas pu être effectué.');
+      return;
+    }
+    setHostingCode('');
+    setUpdateCode('');
+    setFeeCode('');
+    setMessage('Les codes ont été enregistrés. Ils seront demandés à l’utilisateur à ces étapes.');
+  };
+
+  return <div className="mt-7 border-t border-white/10 pt-6">
+    <div className="flex items-center gap-2"><KeyRound className="h-5 w-5 text-blue-300" /><p className="text-sm font-bold uppercase tracking-[.1em] text-slate-300">Codes des étapes de retrait</p></div>
+    <p className="mt-2 text-sm text-slate-400">Définissez les codes hébergement, mise à jour et frais de retrait. Laissez vide un code que vous ne voulez pas changer.</p>
+    <div className="mt-4 grid gap-3 sm:grid-cols-3">
+      <label className="block"><span className="mb-2 block text-xs font-bold uppercase tracking-[.1em] text-slate-300">Code hébergement</span><input value={hostingCode} onChange={(event) => setHostingCode(event.target.value)} placeholder="Ex : GTV-H88401" className="form-input" /></label>
+      <label className="block"><span className="mb-2 block text-xs font-bold uppercase tracking-[.1em] text-slate-300">Code mise à jour</span><input value={updateCode} onChange={(event) => setUpdateCode(event.target.value)} placeholder="Ex : GTV-M75100" className="form-input" /></label>
+      <label className="block"><span className="mb-2 block text-xs font-bold uppercase tracking-[.1em] text-slate-300">Code frais de retrait</span><input value={feeCode} onChange={(event) => setFeeCode(event.target.value)} placeholder="Ex : GTV-F95207" className="form-input" /></label>
+    </div>
+    <button disabled={saving} onClick={() => void save()} className="primary-button mt-4 inline-flex items-center justify-center gap-2 rounded-xl px-6 py-3 font-bold disabled:opacity-60">{saving ? 'Enregistrement…' : 'Enregistrer les codes'}</button>
+    {error && <p className="mt-4 rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">{error}</p>}
+    {message && <p className="mt-4 rounded-xl border border-green-400/30 bg-green-500/10 px-4 py-3 text-sm text-green-200">{message}</p>}
+  </div>;
 }
 
 interface ActivitySummary { watched_count: number; liked_count: number; favorited_count: number; rewarded_count: number; }
