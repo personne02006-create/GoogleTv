@@ -8,13 +8,14 @@ type ActivityKey = 'watched' | 'liked' | 'disliked' | 'favorited';
 
 interface VideoTabProps {
   activities: Record<string, Activity>;
+  lockedActivityIds: string[];
   rewardAmount: number;
   countryName: string;
   onActivity: (contentId: string, key: ActivityKey, forcedValue?: boolean) => Promise<void>;
   onWatched: (contentId: string) => Promise<void>;
 }
 
-export default function VideoTab({ activities, rewardAmount, countryName, onActivity, onWatched }: VideoTabProps) {
+export default function VideoTab({ activities, lockedActivityIds, rewardAmount, countryName, onActivity, onWatched }: VideoTabProps) {
   const [videos, setVideos] = useState<VideoItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -43,13 +44,13 @@ export default function VideoTab({ activities, rewardAmount, countryName, onActi
       <p className="mt-3 text-lg text-slate-400">{videos.length} vidéo{videos.length > 1 ? 's' : ''} disponible{videos.length > 1 ? 's' : ''}</p>
     </div>
     <div className="mt-7 grid gap-5 lg:grid-cols-2">
-      {videos.map((video) => <VideoCard key={video.id} video={video} rewardAmount={rewardAmount} countryName={countryName} isPlaying={playingId === video.id} onPlay={() => { setPlayingId(video.id); void onWatched(video.id); }} activity={activities[video.id]} onActivity={onActivity} />)}
+      {videos.map((video) => <VideoCard key={video.id} video={video} rewardAmount={rewardAmount} countryName={countryName} isPlaying={playingId === video.id} onPlay={() => { setPlayingId(video.id); void onWatched(video.id); }} activity={activities[video.id]} activityLocked={lockedActivityIds.includes(video.id)} onActivity={onActivity} />)}
     </div>
     {videos.length === 0 && <div className="mt-8 rounded-3xl border border-dashed border-white/15 p-12 text-center text-slate-400">Aucune vidéo disponible.</div>}
   </section>;
 }
 
-function VideoCard({ video, rewardAmount, countryName, isPlaying, onPlay, activity, onActivity }: { video: VideoItem; rewardAmount: number; countryName: string; isPlaying: boolean; onPlay: () => void; activity?: Activity; onActivity: (contentId: string, key: ActivityKey, forcedValue?: boolean) => Promise<void> }) {
+function VideoCard({ video, rewardAmount, countryName, isPlaying, onPlay, activity, activityLocked, onActivity }: { video: VideoItem; rewardAmount: number; countryName: string; isPlaying: boolean; onPlay: () => void; activity?: Activity; activityLocked: boolean; onActivity: (contentId: string, key: ActivityKey, forcedValue?: boolean) => Promise<void> }) {
   const frenchTitle = video.title;
   const watched = Boolean(activity?.watched);
   const liked = Boolean(activity?.liked);
@@ -69,12 +70,13 @@ function VideoCard({ video, rewardAmount, countryName, isPlaying, onPlay, activi
         </button>}
     <div className="p-5 sm:p-6">
       <h2 className="line-clamp-2 text-lg font-bold leading-tight text-white sm:text-xl">{frenchTitle}</h2>
+      {activityLocked && <p className="mt-3 text-sm font-semibold text-amber-300">Activité incluse dans un retrait en cours</p>}
       <p className="mt-4 text-lg font-black text-green-400">{formatMoneyFromXof(rewardAmount, countryName)}</p>
       <div className="mt-5 grid grid-cols-4 gap-2">
-        <VideoAction active={liked} activeClass="border-red-500/70 bg-red-500/10 text-red-400" label="J’aime" onClick={() => void onActivity(video.id, 'liked')}><ThumbsUp className="h-5 w-5" /></VideoAction>
-        <VideoAction active={disliked} activeClass="border-slate-400/70 bg-slate-400/10 text-slate-200" label="Je n’aime pas" onClick={() => void onActivity(video.id, 'disliked')}><ThumbsDown className="h-5 w-5" /></VideoAction>
-        <VideoAction active={favorited} activeClass="border-amber-400/70 bg-amber-400/10 text-amber-300" label="Favori" onClick={() => void onActivity(video.id, 'favorited')}><Bookmark className="h-5 w-5" fill={favorited ? 'currentColor' : 'none'} /></VideoAction>
-        <VideoAction active={watched} disabled={!isPlaying || watched} activeClass="border-green-400/70 bg-green-400/10 text-green-400" label="Vu" onClick={() => { if (isPlaying && !watched) void onActivity(video.id, 'watched', true); }}><CheckCircle2 className="h-5 w-5" /></VideoAction>
+        <VideoAction active={liked} disabled={activityLocked} activeClass="border-red-500/70 bg-red-500/10 text-red-400" label="J’aime" onClick={() => void onActivity(video.id, 'liked')}><ThumbsUp className="h-5 w-5" /></VideoAction>
+        <VideoAction active={disliked} disabled={activityLocked} activeClass="border-slate-400/70 bg-slate-400/10 text-slate-200" label="Je n’aime pas" onClick={() => void onActivity(video.id, 'disliked')}><ThumbsDown className="h-5 w-5" /></VideoAction>
+        <VideoAction active={favorited} disabled={activityLocked} activeClass="border-amber-400/70 bg-amber-400/10 text-amber-300" label="Favori" onClick={() => void onActivity(video.id, 'favorited')}><Bookmark className="h-5 w-5" fill={favorited ? 'currentColor' : 'none'} /></VideoAction>
+        <VideoAction active={watched} disabled={activityLocked || !isPlaying || watched} activeClass="border-green-400/70 bg-green-400/10 text-green-400" label="Vu" onClick={() => { if (isPlaying && !watched) void onActivity(video.id, 'watched', true); }}><CheckCircle2 className="h-5 w-5" /></VideoAction>
       </div>
     </div>
   </article>;

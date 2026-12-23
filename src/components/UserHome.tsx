@@ -41,8 +41,8 @@ export default function UserHome({ profile, onSignOut }: UserHomeProps) {
   const [tab, setTab] = useState<UserTab>('home');
   const [activities, setActivities] = useState<Record<string, Activity>>({});
   const [activityError, setActivityError] = useState<string | null>(null);
+  const [lockedActivityIds, setLockedActivityIds] = useState<string[]>([]);
   const [committedAmount, setCommittedAmount] = useState(0);
-  const [reservedWithdrawalAmount, setReservedWithdrawalAmount] = useState(0);
   const firstName = profile.first_name || 'vous';
   const rewardAmount = getPlanRewardAmount(profile.account_type);
   const withdrawalLimit = getPlanWithdrawalLimit(profile.account_type);
@@ -65,7 +65,7 @@ export default function UserHome({ profile, onSignOut }: UserHomeProps) {
 
   useEffect(() => {
     let mounted = true;
-    void supabase.from('withdrawal_requests').select('amount, status').eq('user_id', profile.id).in('status', ['pending', 'approved']).then(({ data, error }) => {
+    void supabase.from('withdrawal_requests').select('amount, status').eq('user_id', profile.id).eq('status', 'approved').then(({ data, error }) => {
       if (!mounted) return;
       if (!error) setCommittedAmount((data ?? []).reduce((total, row) => total + Number(row.amount), 0));
     });
@@ -74,9 +74,9 @@ export default function UserHome({ profile, onSignOut }: UserHomeProps) {
 
   useEffect(() => {
     let mounted = true;
-    void supabase.rpc('get_withdrawal_reserved_amount').then(({ data, error }) => {
+    void supabase.rpc('get_withdrawal_locked_activity_ids').then(({ data, error }) => {
       if (!mounted || error) return;
-      setReservedWithdrawalAmount(Number(data ?? 0));
+      setLockedActivityIds(Array.isArray(data) ? data.map((contentId: unknown) => String(contentId)) : []);
     });
     return () => { mounted = false; };
   }, [profile.id, tab]);
@@ -109,7 +109,7 @@ export default function UserHome({ profile, onSignOut }: UserHomeProps) {
   }), { watched: 0, liked: 0, favorited: 0, rewarded: 0 }), [activities]);
 
   const earnedBalance = Number(profile.test_balance_xof ?? 0) + counts.rewarded * rewardAmount;
-  const availableBalance = Math.max(0, earnedBalance - committedAmount - reservedWithdrawalAmount);
+  const availableBalance = Math.max(0, earnedBalance - committedAmount);
   const withdrawalRequired = availableBalance >= withdrawalLimit;
 
   return <div className="user-home min-h-screen bg-[#090d14] pb-24 text-slate-100">
@@ -118,7 +118,7 @@ export default function UserHome({ profile, onSignOut }: UserHomeProps) {
       {tab === 'home' && <HomeTab firstName={firstName} isCertified={profile.is_certified} onDiscover={() => setTab('video')} />}
       {tab === 'video' && (withdrawalRequired
         ? <section className="py-16 sm:py-24"><div className="mx-auto max-w-xl rounded-[30px] border border-amber-300/30 bg-[#241f13] p-8 text-center shadow-2xl sm:p-12"><RotateCcw className="mx-auto h-12 w-12 text-amber-300" /><h1 className="mt-6 text-2xl font-black text-white sm:text-3xl">Retrait obligatoire</h1><p className="mt-4 leading-7 text-slate-300">Votre solde de <b>{formatMoneyFromXof(availableBalance, profile.country ?? '')}</b> a atteint la limite de votre compte.</p><button onClick={() => setTab('withdrawal')} className="primary-button mt-8 rounded-xl px-6 py-3 font-bold">Aller au retrait</button></div></section>
-        : <VideoTab activities={activities} rewardAmount={rewardAmount} countryName={profile.country ?? ''} onActivity={updateActivity} onWatched={markWatched} />)}
+        : <VideoTab activities={activities} lockedActivityIds={lockedActivityIds} rewardAmount={rewardAmount} countryName={profile.country ?? ''} onActivity={updateActivity} onWatched={markWatched} />)}
       {tab === 'withdrawal' && <WithdrawalTab profile={profile} counts={counts} rewardAmount={rewardAmount} />}
       {tab === 'profile' && <ProfileTab profile={profile} counts={counts} onOpenHistory={() => setHistoryOpen(true)} />}
       {historyOpen && <WithdrawalHistory profileId={profile.id} onClose={() => setHistoryOpen(false)} />}
@@ -172,7 +172,6 @@ function WithdrawalTab({ profile, counts, rewardAmount }: { profile: UserHomePro
   const [dismissedLatest, setDismissedLatest] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
   const [committedAmount, setCommittedAmount] = useState(0);
-  const [reservedAmount, setReservedAmount] = useState(0);
   const [balanceReady, setBalanceReady] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [hasCodeBypass, setHasCodeBypass] = useState(false);
@@ -182,7 +181,7 @@ function WithdrawalTab({ profile, counts, rewardAmount }: { profile: UserHomePro
   const paymentMethods = getPaymentMethods(withdrawalCountry);
   const dialCode = getCountry(withdrawalCountry)?.dialCode ?? '+';
   const earnedBalance = Number(profile.test_balance_xof ?? 0) + counts.rewarded * rewardAmount;
-  const availableBalance = balanceReady ? Math.max(0, earnedBalance - committedAmount - reservedAmount) : 0;
+  const availableBalance = balanceReady ? Math.max(0, earnedBalance - committedAmount) : 0;
 
   const activeStage: WithdrawalStage | null = codeStep ? 'tax' : certificationBlocked ? 'certification' : hostingStep ? 'hosting' : hostedSuccess ? 'hosted' : feeValidation || feeStep ? 'fee' : updateStep ? 'update' : null;
 
@@ -208,21 +207,13 @@ function WithdrawalTab({ profile, counts, rewardAmount }: { profile: UserHomePro
         return;
       }
       const rows = data ?? [];
-      setCommittedAmount(rows.filter((row) => row.status === 'pending' || row.status === 'approved').reduce((total, row) => total + Number(row.amount), 0));
+      setCommittedAmount(rows.filter((row) => row.status === 'approved').reduce((total, row) => total + Number(row.amount), 0));
       const nextRequest = rows.length > 0 ? { id: String(rows[0].id), status: String(rows[0].status), amount: Number(rows[0].amount), dismissedAt: Boolean(rows[0].dismissed_at), acknowledgedAt: Boolean(rows[0].acknowledged_at) } : null;
       setLatestRequest(nextRequest);
       setBalanceReady(true);
     });
     return () => { mounted = false; };
   }, [profile.id, dismissedLatest, refreshTick]);
-
-  useEffect(() => {
-    let active = true;
-    void supabase.rpc('get_withdrawal_reserved_amount').then(({ data, error }) => {
-      if (active && !error) setReservedAmount(Number(data ?? 0));
-    });
-    return () => { active = false; };
-  }, [profile.id, refreshTick]);
 
   useEffect(() => {
     if (!certificationBlocked) return undefined;
@@ -411,7 +402,6 @@ function WithdrawalTab({ profile, counts, rewardAmount }: { profile: UserHomePro
       else setErrorMessage('Votre retrait n’a pas pu être lancé. Vérifiez les informations puis réessayez.');
       return;
     }
-    setReservedAmount(requestedAmount);
     setSubmitting(false);
     if (hasCodeBypass) { void submit(); return; }
     setHostingCode('');
@@ -460,7 +450,6 @@ function WithdrawalTab({ profile, counts, rewardAmount }: { profile: UserHomePro
       return;
     }
     setLatestRequest({ id: typeof requestId === 'string' ? requestId : '', status: 'pending', amount: requestedAmount, dismissedAt: false, acknowledgedAt: false });
-    setReservedAmount(0);
     setAmount('');
     if (!hasCodeBypass) setWithdrawalCode('');
     setCodeStep(false);
