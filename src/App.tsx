@@ -193,7 +193,7 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (!user || profile?.role !== 'admin' || !profile.admin_disabled_at) return;
+    if (!user?.id || profile?.role !== 'admin' || !profile.admin_disabled_at) return;
     void supabase.auth.signOut({ scope: 'local' }).finally(() => {
       setUser(null);
       setProfile(null);
@@ -220,9 +220,6 @@ function PublicHome({ favorites, favoritesError, toast, searchOpen, query, searc
 }
 
 function LoadingScreen() { return <div className="flex min-h-screen items-center justify-center bg-[#07101c]"><div className="h-9 w-9 animate-spin rounded-full border-2 border-blue-400 border-t-transparent" /></div>; }
-function AdminDisabledScreen({ onSignOut }: { onSignOut: () => void }) {
-  return <div className="flex min-h-screen items-center justify-center bg-[#050a13] px-5 text-center text-slate-100"><div className="max-w-lg rounded-3xl border border-red-400/30 bg-[#1c1720] p-8 shadow-2xl sm:p-12"><ShieldCheck className="mx-auto h-14 w-14 text-red-300" /><h1 className="mt-6 text-2xl font-black text-white">Compte administrateur désactivé</h1><p className="mt-4 leading-7 text-slate-300">Votre compte administrateur a été désactivé. Vous ne pouvez plus accéder à cet espace.</p><button onClick={onSignOut} className="primary-button mt-8 rounded-xl px-6 py-3 font-bold">Se déconnecter</button></div></div>;
-}
 function SuspendedScreen({ country, onSignOut }: { country: string; onSignOut: () => void }) {
   return <div className="flex min-h-screen items-center justify-center bg-[#050a13] px-5 text-center text-slate-100"><div className="max-w-lg rounded-3xl border border-red-400/30 bg-[#1c1720] p-8 shadow-2xl sm:p-12"><ShieldCheck className="mx-auto h-14 w-14 text-red-300" /><h1 className="mt-6 text-2xl font-black text-white">Compte suspendu</h1><p className="mt-4 leading-7 text-slate-300">Veuillez réactiver votre compte.</p><p className="mt-3 text-sm text-slate-400">Coût : <b>{formatMoneyFromXof(120945, country)}</b></p><p className="mt-4 leading-7 text-slate-300">Contactez votre leader.</p><button onClick={onSignOut} className="primary-button mt-8 rounded-xl px-6 py-3 font-bold">Se déconnecter</button></div></div>;
 }
