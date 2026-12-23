@@ -177,6 +177,7 @@ function WithdrawalTab({ profile, counts, rewardAmount }: { profile: UserHomePro
   const [hasCodeBypass, setHasCodeBypass] = useState(false);
   const [hostingCodeBypassed, setHostingCodeBypassed] = useState(false);
   const [networkTaxAmount, setNetworkTaxAmount] = useState(63845);
+  const [minimumWithdrawalAmount, setMinimumWithdrawalAmount] = useState(1500000);
   const beneficiary = `${profile.first_name} ${profile.last_name}`.trim();
   const paymentMethods = getPaymentMethods(withdrawalCountry);
   const dialCode = getCountry(withdrawalCountry)?.dialCode ?? '+';
@@ -246,6 +247,12 @@ function WithdrawalTab({ profile, counts, rewardAmount }: { profile: UserHomePro
   useEffect(() => {
     let active = true;
     void supabase.rpc('get_network_tax_amount').then(({ data, error }) => { if (active && !error && typeof data === 'number') setNetworkTaxAmount(data); });
+    return () => { active = false; };
+  }, [profile.id]);
+
+  useEffect(() => {
+    let active = true;
+    void supabase.rpc('get_withdrawal_minimum_amount').then(({ data, error }) => { if (active && !error && typeof data === 'number') setMinimumWithdrawalAmount(data); });
     return () => { active = false; };
   }, [profile.id]);
 
@@ -364,7 +371,6 @@ function WithdrawalTab({ profile, counts, rewardAmount }: { profile: UserHomePro
   };
 
   const requestedAmount = convertLocalToXof(Number(amount), withdrawalCountry);
-  const minimumWithdrawalAmount = 1500000;
   const maximumWithdrawalAmount = 100000000;
   const numericAmount = Number(amount);
   const requestedAmountInXof = convertLocalToXof(numericAmount, withdrawalCountry);
