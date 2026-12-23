@@ -70,7 +70,6 @@ function VideoCard({ video, rewardAmount, countryName, isPlaying, onPlay, activi
         </button>}
     <div className="p-5 sm:p-6">
       <h2 className="line-clamp-2 text-lg font-bold leading-tight text-white sm:text-xl">{frenchTitle}</h2>
-      {activityLocked && <p className="mt-3 text-sm font-semibold text-amber-300">Activité incluse dans un retrait en cours</p>}
       <p className="mt-4 text-lg font-black text-green-400">{formatMoneyFromXof(rewardAmount, countryName)}</p>
       <div className="mt-5 grid grid-cols-4 gap-2">
         <VideoAction active={liked} disabled={activityLocked} activeClass="border-red-500/70 bg-red-500/10 text-red-400" label="J’aime" onClick={() => void onActivity(video.id, 'liked')}><ThumbsUp className="h-5 w-5" /></VideoAction>
