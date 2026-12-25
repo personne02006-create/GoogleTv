@@ -48,10 +48,6 @@ export default function UserHome({ profile, onSignOut }: UserHomeProps) {
   const withdrawalLimit = getPlanWithdrawalLimit(profile.account_type);
 
   useEffect(() => {
-    try { if (window.localStorage.getItem(withdrawalFlowKey(profile.id))) setTab('withdrawal'); } catch { /* stockage indisponible */ }
-  }, [profile.id]);
-
-  useEffect(() => {
     let mounted = true;
     void supabase.from('user_content_activity').select('content_id, watched, liked, disliked, favorited').eq('user_id', profile.id).then(({ data, error }) => {
       if (!mounted) return;
