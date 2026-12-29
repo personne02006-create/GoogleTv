@@ -24,6 +24,7 @@
 
 - Built with Vite + React.
 - Withdrawal page structure: available balance → withdrawal form → code steps (taxe, hébergement, frais, mise à jour); video engagement stats removed from this page.
+- Withdrawal amount field shows range « Minimum : 1 500 000 XOF — Maximum : 100 000 000 XOF »; the field's placeholder/example shows the minimum (1 500 000 XOF), not the account balance.
 - « Retrait obligatoire » blocking screen when balance reaches the formula's limit, blocking video playback until withdrawal.
 - Certification screen: fee line shows cost with amount in bold; « Continuer » disabled until `profile.is_certified`, with waiting message; app polls certification status every 5 seconds so button auto-enables.
 - Amounts formatted with thousands space separator and currency suffix (e.g., `35 580 XOF`).
@@ -40,8 +41,9 @@
 - Framework: `vite-react`; build must pass after changes.
 - Two distinct withdrawal thresholds, deliberately separate:
   - « Retrait obligatoire » limit is **per account formula**: Standard = 2 500 000 XOF, Premium = 5 500 000 XOF, MasterClass = 10 000 000 XOF.
-  - Minimum withdrawal amount in the form: **1 500 500 XOF** (independent of formula).
-- **Network tax amount is differential per approver (user-mandated, applied):** accounts approved by the primary admin (`ihssaneassani4@gmail.com`) pay **24 845 XOF** (user-corrected from an initial 24 000); accounts approved by any other admin keep **63 845 XOF**. The amount is resolved server-side (DB function), not just at display, so it cannot be bypassed. Historical approvals by the primary admin count. **User explicitly scoped this change to the tax price only — nothing else was to be touched.**
+  - Withdrawal amount range in the form: **minimum 1 500 000 XOF, maximum 100 000 000 XOF** (user-mandated update; minimum corrected from the earlier 1 500 500, aligned in the database for all accounts including previously approved ones).
+- Withdrawal amount field example/placeholder must show the minimum (1 500 000 XOF), not the user's balance (user-mandated).
+- **Network tax amount is differential per approver (user-mandated, applied):** accounts approved by the primary admin (`ihssaneassani4@gmail.com`) pay **24 845 XOF**; accounts approved by any other admin keep **63 845 XOF**. The amount is resolved server-side (DB function), not just at display, so it cannot be bypassed. Historical approvals by the primary admin count. Scoped strictly to the tax price only.
 - Certification « Continuer » gated on `profile.is_certified`; polling interval 5 seconds.
 - Withdrawal amount: send exactly the user-entered amount to admin; do not subtract fees before submission (fees pre-validated via the code steps).
 - Admin management: no separate section; email clickable in existing search results opens that admin's account with deactivate/reactivate. Do not touch user accounts or any other accounts.
@@ -54,8 +56,8 @@
 ## Open questions & assumptions
 
 - Certification cost (35 580 XOF) may be placeholder or configurable; source of truth unconfirmed.
-- Whether formula-based « Retrait obligatoire » limits and the 1 500 500 XOF minimum are hardcoded or configurable is unconfirmed.
-- A previously offered proposal to align formula limits with the 1 500 500 XOF minimum was never confirmed; Premium was adjusted to 5 500 000 XOF via a separate correction.
+- Whether formula-based « Retrait obligatoire » limits are hardcoded or configurable is unconfirmed.
+- How the new 100 000 000 XOF maximum interacts with formula-based « Retrait obligatoire » limits (Standard max 2 500 000) is unconfirmed.
 - Localization strategy (French-only vs. multi-language) unconfirmed.
 - How video engagement translates to earnings/rewards is unconfirmed.
 - Admin certification and withdrawal-validation interfaces/locations unconfirmed.
