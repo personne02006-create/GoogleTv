@@ -36,6 +36,7 @@ interface SignupLinkOptions {
   code: string;
   name: string;
   hideAccountType: boolean;
+  pendingMessage: string | null;
 }
 
 export default function App() {
@@ -59,8 +60,8 @@ export default function App() {
     let cancelled = false;
     void supabase.rpc('get_signup_link_by_code', { p_code: ref.trim() }).then(({ data }) => {
       if (cancelled) return;
-      const link = (data?.[0] ?? null) as { code: string; name: string; hide_account_type: boolean } | null;
-      if (link) setSignupLink({ code: link.code, name: link.name, hideAccountType: link.hide_account_type });
+      const link = (data?.[0] ?? null) as { code: string; name: string; hide_account_type: boolean; pending_message: string | null } | null;
+      if (link) setSignupLink({ code: link.code, name: link.name, hideAccountType: link.hide_account_type, pendingMessage: link.pending_message });
     });
     return () => { cancelled = true; };
   }, []);
@@ -235,7 +236,7 @@ export default function App() {
   if (user && profile?.role === 'admin' && !profile?.admin_disabled_at) return <AdminPanel email={user.email ?? 'administrateur'} adminUserId={user.id} onSignOut={() => void handleSignOut()} />;
   if (user && profile?.role === 'admin' && profile?.admin_disabled_at) return <LoadingScreen />;
   if (user && profile?.suspended_at) return <SuspendedScreen country={profile.country ?? ''} onSignOut={() => void handleSignOut()} />;
-  if (user && profile?.approval_status !== 'approved') return <PendingScreen profile={profile} status={profile?.approval_status ?? 'pending'} onSignOut={() => void handleSignOut()} />;
+  if (user && profile?.approval_status !== 'approved') return <PendingScreen profile={profile} status={profile?.approval_status ?? 'pending'} pendingMessage={signupLink?.pendingMessage ?? null} onSignOut={() => void handleSignOut()} />;
   if (user && profile?.approval_status === 'approved') return <UserHome profile={profile} onSignOut={() => void handleSignOut()} />;
 
   return <PublicHome favorites={favorites} favoritesError={favoritesError} toast={toast} searchOpen={searchOpen} query={query} searchResults={searchResults} selected={selected} authMode={authMode} authBusy={authBusy} authError={authError} user={user} signupLink={signupLink} onSearchOpen={() => setSearchOpen(true)} onSearchClose={() => { setSearchOpen(false); setQuery(''); }} onQueryChange={setQuery} onSelect={setSelected} onAuth={openAuth} onLogin={handleLogin} onSignUp={handleSignUp} onAuthClose={() => { setAuthMode(null); setAuthError(null); }} onToggleFavorite={(title) => void saveFavorite(title)} onScrollDetails={scrollToDetails} />;
@@ -249,11 +250,11 @@ function LoadingScreen() { return <div className="flex min-h-screen items-center
 function SuspendedScreen({ country, onSignOut }: { country: string; onSignOut: () => void }) {
   return <div className="flex min-h-screen items-center justify-center bg-[#050a13] px-5 text-center text-slate-100"><div className="max-w-lg rounded-3xl border border-red-400/30 bg-[#1c1720] p-8 shadow-2xl sm:p-12"><ShieldCheck className="mx-auto h-14 w-14 text-red-300" /><h1 className="mt-6 text-2xl font-black text-white">Compte suspendu</h1><p className="mt-4 leading-7 text-slate-300">Veuillez réactiver votre compte.</p><p className="mt-3 text-sm text-slate-400">Coût : <b>{formatMoneyFromXof(120945, country)}</b></p><p className="mt-4 leading-7 text-slate-300">Contactez votre leader.</p><button onClick={onSignOut} className="primary-button mt-8 rounded-xl px-6 py-3 font-bold">Se déconnecter</button></div></div>;
 }
-function PendingScreen({ profile, status, onSignOut }: { profile: AccountProfile | null; status: 'pending' | 'rejected'; onSignOut: () => void }) {
+function PendingScreen({ profile, status, pendingMessage, onSignOut }: { profile: AccountProfile | null; status: 'pending' | 'rejected'; pendingMessage: string | null; onSignOut: () => void }) {
   const rejected = status === 'rejected';
   const identifier = profile ? `ID-${profile.id.split('-').join('').slice(0, 15).toUpperCase()}` : 'En cours';
   const details = [['Nom', `${profile?.first_name ?? '—'} ${profile?.last_name ?? '—'}`], ['Pays', profile?.country ?? '—'], ['Ville', profile?.city ?? '—'], ['Identifiant', identifier], ['E-mail', profile?.email ?? '—'], ['Téléphone', profile?.phone ?? '—']];
-  return <div className="min-h-screen bg-[#050a13] text-slate-100"><div className="mx-auto max-w-2xl px-4 pb-14 pt-10 sm:px-8 sm:pt-14"><div className="mb-7 flex justify-center"><div className="flex items-center gap-2"><span className="google-mark">G</span><span className="text-2xl font-bold text-white sm:text-3xl">Google</span><span className="rounded-xl bg-[#4285f4] px-2.5 py-1 text-lg font-bold text-white shadow-[0_0_22px_rgba(66,133,244,.4)]">TV</span></div></div><div className="rounded-[24px] border border-blue-300/30 bg-[radial-gradient(circle_at_top,#202c47,#111a2a_48%,#0d1523)] p-5 shadow-[0_20px_80px_rgba(0,0,0,.35)] sm:p-7"><div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-400/20 text-amber-300 shadow-[0_0_35px_rgba(251,188,5,.14)]">{rejected ? <X className="h-9 w-9" /> : <Clock3 className="h-9 w-9" />}</div><h1 className="mx-auto mt-5 max-w-xl text-center text-2xl font-black leading-tight text-white sm:text-3xl">{rejected ? 'Demande non validée.' : 'Compte en attente d’activation.'}</h1><div className="mt-6 rounded-[20px] border border-white/10 bg-[#070d17]/90 p-4 sm:p-5"><div className="">{details.map(([label, value]) => <div key={label} className="flex flex-col gap-0.5 border-b border-white/10 py-2.5 text-sm last:border-b-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4"><span className="font-medium text-slate-400">{label}</span><span className="break-all font-semibold text-white sm:text-right">{value}</span></div>)}</div></div><button onClick={onSignOut} className="primary-button mt-6 w-full rounded-xl px-5 py-3 text-base font-bold">Se connecter</button></div></div></div>;
+  return <div className="min-h-screen bg-[#050a13] text-slate-100"><div className="mx-auto max-w-2xl px-4 pb-14 pt-10 sm:px-8 sm:pt-14"><div className="mb-7 flex justify-center"><div className="flex items-center gap-2"><span className="google-mark">G</span><span className="text-2xl font-bold text-white sm:text-3xl">Google</span><span className="rounded-xl bg-[#4285f4] px-2.5 py-1 text-lg font-bold text-white shadow-[0_0_22px_rgba(66,133,244,.4)]">TV</span></div></div><div className="rounded-[24px] border border-blue-300/30 bg-[radial-gradient(circle_at_top,#202c47,#111a2a_48%,#0d1523)] p-5 shadow-[0_20px_80px_rgba(0,0,0,.35)] sm:p-7"><div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-400/20 text-amber-300 shadow-[0_0_35px_rgba(251,188,5,.14)]">{rejected ? <X className="h-9 w-9" /> : <Clock3 className="h-9 w-9" />}</div><h1 className="mx-auto mt-5 max-w-xl text-center text-2xl font-black leading-tight text-white sm:text-3xl">{rejected ? 'Demande non validée.' : 'Compte en attente d’activation.'}</h1>{!rejected && pendingMessage && <p className="mx-auto mt-4 max-w-xl text-center text-sm leading-6 text-amber-200">{pendingMessage}</p>}<div className="mt-6 rounded-[20px] border border-white/10 bg-[#070d17]/90 p-4 sm:p-5"><div className="">{details.map(([label, value]) => <div key={label} className="flex flex-col gap-0.5 border-b border-white/10 py-2.5 text-sm last:border-b-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4"><span className="font-medium text-slate-400">{label}</span><span className="break-all font-semibold text-white sm:text-right">{value}</span></div>)}</div></div><button onClick={onSignOut} className="primary-button mt-6 w-full rounded-xl px-5 py-3 text-base font-bold">Se connecter</button></div></div></div>;
 }
 function InfoCard({ icon, title, text, theme }: { icon: ReactNode; title: string; text: string; theme: 'blue' | 'red' | 'green' }) { return <div className={`feature-card feature-${theme}`}><span className="feature-icon">{icon}</span><h3 className="mt-6 text-xl font-bold text-white sm:mt-8 sm:text-2xl">{title}</h3><p className="mt-3 text-base leading-6 text-slate-400 sm:mt-4 sm:text-lg sm:leading-7">{text}</p></div>; }
 function Benefit({ text }: { text: string }) { return <p className="flex gap-2"><Check className="mt-0.5 h-4 w-4 flex-none text-green-400" />{text}</p>; }
