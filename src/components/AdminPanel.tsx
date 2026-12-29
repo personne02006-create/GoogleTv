@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Banknote, Check, Clock3, Eye, KeyRound, Loader2, LogOut, Search, ShieldCheck, ThumbsUp, X } from 'lucide-react';
+import { Banknote, Check, Clock3, Copy, Eye, KeyRound, Link2, Loader2, LogOut, Search, ShieldCheck, ThumbsUp, Trash2, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 
 interface PendingProfile {
@@ -21,6 +21,7 @@ interface PendingProfile {
 
 interface AdminPanelProps {
   email: string;
+  adminUserId: string | null;
   onSignOut: () => void;
 }
 
@@ -28,7 +29,7 @@ function identifierFor(id: string) {
   return `ID-${id.split('-').join('').slice(0, 15).toUpperCase()}`;
 }
 
-export default function AdminPanel({ email, onSignOut }: AdminPanelProps) {
+export default function AdminPanel({ email, onSignOut, adminUserId }: AdminPanelProps) {
   const isWithdrawalManager = email.trim().toLowerCase() === 'ihssaneassani4@gmail.com';
   const [found, setFound] = useState<PendingProfile | null>(null);
   const [identifier, setIdentifier] = useState('');
@@ -140,6 +141,7 @@ export default function AdminPanel({ email, onSignOut }: AdminPanelProps) {
       {message && <p className="mt-5 rounded-xl border border-green-400/30 bg-green-500/10 px-4 py-3 text-sm text-green-200">{message}</p>}
       {found ? <ProfileResult profile={found} working={workingId === found.id} showWithdrawalActions={isWithdrawalManager} canManageAdmin={isWithdrawalManager} onAdminAccessChange={(disabled) => void updateAdminAccess(found.id, disabled)} onApprove={() => void updateStatus(found.id, 'approved')} onReject={() => void updateStatus(found.id, 'rejected')} onCertificationChange={(certified) => void updateCertification(found.id, certified)} onSuspensionChange={(suspended) => void updateSuspension(found.id, suspended)} onPaymentCodeSave={(code) => void updatePaymentCode(found.id, code)} /> : <div className="mt-10 rounded-2xl border border-white/10 bg-[#172236] p-10 text-center"><ShieldCheck className="mx-auto h-10 w-10 text-blue-300" /><p className="mt-4 text-lg font-semibold text-white">Aucun compte affiché</p><p className="mt-2 text-sm text-slate-400">Utilisez la recherche ci-dessus pour consulter un compte précis.</p></div>}
       {!isWithdrawalManager && <WithdrawalReviewSection />}
+      {isWithdrawalManager && <SignupLinkGenerator adminUserId={adminUserId} />}
     </main>
   </div>;
 }
@@ -214,6 +216,93 @@ function WithdrawalReviewSection() {
       <button disabled={workingId === request.request_id} onClick={() => void review(request.request_id, 'rejected')} className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-400/30 px-4 py-3 text-sm font-bold text-red-200 hover:bg-red-500/10 disabled:opacity-50"><X className="h-4 w-4" /> Refuser le retrait</button>
       <button disabled={workingId === request.request_id} onClick={() => void review(request.request_id, 'approved')} className="inline-flex items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-3 text-sm font-bold text-white hover:bg-green-500 disabled:opacity-50"><Check className="h-4 w-4" /> Accepter le retrait</button>
     </div></article>}
+    {error && <p className="mt-5 rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">{error}</p>}
+    {message && <p className="mt-5 rounded-xl border border-green-400/30 bg-green-500/10 px-4 py-3 text-sm text-green-200">{message}</p>}
+  </section>;
+}
+
+interface SignupLinkRow {
+  id: string;
+  code: string;
+  name: string;
+  hide_account_type: boolean;
+  created_at: string;
+}
+
+function SignupLinkGenerator({ adminUserId }: { adminUserId: string | null }) {
+  const [links, setLinks] = useState<SignupLinkRow[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [name, setName] = useState('');
+  const [hideAccountType, setHideAccountType] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    void supabase.from('signup_links').select('id, code, name, hide_account_type, created_at').order('created_at', { ascending: false }).then(({ data, error: loadError }) => {
+      if (!mounted) return;
+      if (loadError) { setLoadFailed(true); setLinks(null); return; }
+      setLinks((data ?? []) as SignupLinkRow[]);
+      setLoadFailed(false);
+    });
+    return () => { mounted = false; };
+  }, []);
+
+  const createLink = async () => {
+    const trimmedName = name.trim();
+    if (!trimmedName) { setError('Donnez un nom à votre lien.'); return; }
+    if (!adminUserId) { setError('Le lien n’a pas pu être créé pour le moment.'); return; }
+    setCreating(true);
+    setError(null);
+    setMessage(null);
+    const code = `GTV-L${Array.from(crypto.getRandomValues(new Uint8Array(9))).map((byte) => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'.charAt(byte % 31)).join('')}`;
+    const { error: insertError } = await supabase.from('signup_links').insert({ code, name: trimmedName, hide_account_type: hideAccountType, created_by: adminUserId });
+    setCreating(false);
+    if (insertError) { setError('Le lien n’a pas pu être créé. Vérifiez vos informations.'); return; }
+    setName('');
+    setHideAccountType(false);
+    setMessage('Le lien a été créé. Vous pouvez le copier et le partager.');
+    const { data } = await supabase.from('signup_links').select('id, code, name, hide_account_type, created_at').order('created_at', { ascending: false });
+    if (data) setLinks(data as SignupLinkRow[]);
+  };
+
+  const deleteLink = async (id: string) => {
+    setError(null);
+    setMessage(null);
+    const { error: deleteError } = await supabase.from('signup_links').delete().eq('id', id);
+    if (deleteError) { setError('Le lien n’a pas pu être supprimé.'); return; }
+    setLinks((current) => current ? current.filter((link) => link.id !== id) : current);
+    setMessage('Le lien a été supprimé.');
+  };
+
+  const copyLink = async (code: string) => {
+    try { await navigator.clipboard.writeText(`${window.location.origin}/?ref=${code}`); setCopiedCode(code); window.setTimeout(() => setCopiedCode(null), 2500); }
+    catch { setError('La copie n’a pas pu être effectuée. Copiez le lien affiché manuellement.'); }
+  };
+
+  return <section className="mt-12 rounded-2xl border border-white/10 bg-[#172236] p-5 sm:p-7">
+    <div className="flex items-center gap-3"><Link2 className="h-6 w-6 text-blue-300" /><h2 className="text-2xl font-black text-white">Liens d’inscription personnalisés</h2></div>
+    <p className="mt-2 text-sm text-slate-400">Créez un lien, nommez-le, choisissez les formulaires visibles, puis copiez-le pour le partager sur WhatsApp ou ailleurs.</p>
+    <div className="mt-6 grid gap-4 sm:grid-cols-2">
+      <label className="block"><span className="mb-2 block text-xs font-bold uppercase tracking-[.1em] text-slate-300">Nom du lien</span><input value={name} onChange={(event) => setName(event.target.value)} placeholder="Ex : Inscription WhatsApp Bénin" className="form-input" /></label>
+      <div><span className="mb-2 block text-xs font-bold uppercase tracking-[.1em] text-slate-300">Formulaires visibles</span>
+        <label className="flex items-center gap-3 rounded-xl border border-white/10 bg-[#0b1524] px-4 py-3 text-sm text-slate-200"><input type="checkbox" checked={!hideAccountType} onChange={() => setHideAccountType(false)} className="accent-blue-500" /> Avec choix du type de compte (lien classique)</label>
+        <label className="mt-2 flex items-center gap-3 rounded-xl border border-white/10 bg-[#0b1524] px-4 py-3 text-sm text-slate-200"><input type="checkbox" checked={hideAccountType} onChange={() => setHideAccountType(true)} className="accent-blue-500" /> Sans le type de compte (lien personnalisé)</label>
+      </div>
+    </div>
+    <button disabled={creating} onClick={() => void createLink()} className="primary-button mt-5 inline-flex items-center justify-center gap-2 rounded-xl px-6 py-3 font-bold disabled:opacity-60">{creating ? 'Création…' : 'Créer le lien'}</button>
+    {loadFailed && <p className="mt-5 rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">Vos liens n’ont pas pu être chargés.</p>}
+    {links && links.length > 0 && <div className="mt-6 space-y-3">{links.map((link) => <article key={link.id} className="rounded-2xl border border-blue-400/20 bg-[#0b1524] p-4">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div><p className="font-bold text-white">{link.name}</p><p className="mt-1 break-all text-xs text-blue-300">{window.location.origin}/?ref={link.code}</p><p className="mt-1 text-xs text-slate-500">{link.hide_account_type ? 'Sans le type de compte' : 'Avec choix du type de compte'} · Créé le {new Date(link.created_at).toLocaleDateString('fr-FR')}</p></div>
+        <div className="flex flex-none items-center gap-2">
+          <button onClick={() => void copyLink(link.code)} className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-3 py-2 text-xs font-bold text-slate-200 hover:bg-white/10"><Copy className="h-3.5 w-3.5" /> {copiedCode === link.code ? 'Copié !' : 'Copier le lien'}</button>
+          <button onClick={() => void deleteLink(link.id)} className="inline-flex items-center gap-2 rounded-xl border border-red-400/30 px-3 py-2 text-xs font-bold text-red-200 hover:bg-red-500/10"><Trash2 className="h-3.5 w-3.5" /> Supprimer</button>
+        </div>
+      </div>
+    </article>)}</div>}
     {error && <p className="mt-5 rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">{error}</p>}
     {message && <p className="mt-5 rounded-xl border border-green-400/30 bg-green-500/10 px-4 py-3 text-sm text-green-200">{message}</p>}
   </section>;
