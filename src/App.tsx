@@ -144,17 +144,15 @@ export default function App() {
 
     setAuthBusy(true); setAuthError(null);
     let { data, error } = await supabase.auth.signUp({ email: values.email, password: values.password });
-    if (error) {
+    if (error || (data.user && (!data.user.identities || data.user.identities.length === 0))) {
       const existingAccount = await supabase.auth.signInWithPassword({ email: values.email, password: values.password });
       if (existingAccount.error || !existingAccount.data.user) {
         setAuthBusy(false);
-        const reason = error.message || existingAccount.error?.message || '';
+        const reason = error?.message ?? existingAccount.error?.message ?? '';
         if (/password/i.test(reason) && /too short|shorter than|at least\s+6|minimum\s+6/i.test(reason)) {
           setAuthError('Le mot de passe est trop court. Minimum 6 caractères.');
         } else if (/known to be weak|easy to guess|password is weak|mot de passe.*faible/i.test(reason)) {
           setAuthError('Ce mot de passe est trop facile à deviner. Choisissez-en un autre.');
-        } else if (reason) {
-          setAuthError('Impossible de créer ce compte. Vérifiez vos informations.');
         } else {
           setAuthError('Impossible de créer ce compte. Vérifiez vos informations.');
         }
@@ -177,6 +175,30 @@ export default function App() {
     if (!session) {
       setAuthBusy(false);
       setAuthError('Compte créé, mais la connexion doit être confirmée.');
+      return;
+    }
+
+    const { data: existingProfile, error: existingProfileError } = await supabase.from('profiles').select('id, first_name, last_name, email, country, city, birth_date, role, admin_disabled_at').eq('id', data.user.id).maybeSingle();
+    if (existingProfileError) {
+      setAuthBusy(false); setAuthError('Impossible d’enregistrer la demande pour le moment.'); return;
+    }
+
+    if (existingProfile) {
+      const normalize = (value: string | null | undefined) => (value ?? '').trim().toLowerCase();
+      const identityMatches =
+        normalize(existingProfile.first_name) === normalize(values.firstName) &&
+        normalize(existingProfile.last_name) === normalize(values.lastName) &&
+        normalize(existingProfile.email) === normalize(values.email) &&
+        normalize(existingProfile.country) === normalize(values.country) &&
+        normalize(existingProfile.city) === normalize(values.city) &&
+        (existingProfile.birth_date ?? '') === (values.birthDate || '');
+      if (!identityMatches || (existingProfile.role === 'admin' && existingProfile.admin_disabled_at)) {
+        setAuthBusy(false);
+        setAuthError('Impossible de créer ce compte. Vérifiez vos informations.');
+        return;
+      }
+      await loadProfile(data.user.id);
+      setAuthBusy(false); setAuthMode(null); setToast('Votre compte existant a été reconnu. Bienvenue.');
       return;
     }
 
@@ -204,6 +226,12 @@ export default function App() {
       profileError = result.error;
     }
     if (profileError) {
+      const reason = profileError.message || '';
+      if (/already exists/i.test(reason)) {
+        await loadProfile(data.user.id);
+        setAuthBusy(false); setAuthMode(null); setToast('Votre compte existant a été reconnu. Bienvenue.');
+        return;
+      }
       setAuthBusy(false); setAuthError('Impossible d’enregistrer la demande pour le moment.'); return;
     }
 
