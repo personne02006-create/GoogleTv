@@ -53,6 +53,7 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [signupLink, setSignupLink] = useState<SignupLinkOptions | null>(null);
   const profileRequestRef = useRef(0);
+  const signUpInProgressRef = useRef(false);
   const { favorites, error: favoritesError, toggleFavorite } = useFavorites(user?.id ?? null);
 
   useEffect(() => {
@@ -67,17 +68,19 @@ export default function App() {
     return () => { cancelled = true; };
   }, []);
 
-  const loadProfile = useCallback(async (userId: string) => {
+  const loadProfile = useCallback(async (userId: string): Promise<AccountProfile | null> => {
     const requestId = ++profileRequestRef.current;
     setProfileLoading(true);
     const { data, error } = await supabase.from('profiles').select('id, first_name, last_name, email, phone, country, city, approval_status, role, birth_date, gender, account_type, is_certified, suspended_at, admin_disabled_at, test_balance_xof').eq('id', userId).maybeSingle();
-    if (requestId !== profileRequestRef.current) return;
+    if (requestId !== profileRequestRef.current) return null;
     setProfileLoading(false);
     if (error) {
       setProfile(null);
-      return;
+      return null;
     }
-    setProfile((data as AccountProfile | null) ?? null);
+    const nextProfile = (data as AccountProfile | null) ?? null;
+    setProfile(nextProfile);
+    return nextProfile;
   }, []);
 
   useEffect(() => {
@@ -90,6 +93,7 @@ export default function App() {
       setAuthLoading(false);
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (signUpInProgressRef.current) return;
       (async () => {
         const currentUser = session?.user ?? null;
         setUser(currentUser);
@@ -150,7 +154,10 @@ export default function App() {
     if (!values.country || !values.city || (!isAdminRegistration && !values.accountType && signupLink?.hideAccountType !== true) || !values.acceptedTerms) { setAuthError('Veuillez compléter les champs obligatoires.'); return; }
 
     setAuthBusy(true); setAuthError(null);
-    let { data, error } = await supabase.auth.signUp({ email: values.email, password: values.password });
+    signUpInProgressRef.current = true;
+    let registrationCompleted = false;
+    try {
+      let { data, error } = await supabase.auth.signUp({ email: values.email, password: values.password });
     if (error || (data.user && (!data.user.identities || data.user.identities.length === 0))) {
       const existingAccount = await supabase.auth.signInWithPassword({ email: values.email, password: values.password });
       if (existingAccount.error || !existingAccount.data.user) {
@@ -204,7 +211,12 @@ export default function App() {
         setAuthError('Impossible de créer ce compte. Vérifiez vos informations.');
         return;
       }
-      await loadProfile(data.user.id);
+      const loadedProfile = await loadProfile(data.user.id);
+      if (!loadedProfile) {
+        setAuthBusy(false); setAuthError('Impossible d’enregistrer la demande pour le moment.'); return;
+      }
+      setUser(data.user);
+      registrationCompleted = true;
       setAuthBusy(false); setAuthMode(null); setToast('Votre compte existant a été reconnu. Bienvenue.');
       return;
     }
@@ -235,16 +247,38 @@ export default function App() {
     if (profileError) {
       const reason = profileError.message || '';
       if (/already exists/i.test(reason)) {
-        await loadProfile(data.user.id);
+        const loadedProfile = await loadProfile(data.user.id);
+        if (!loadedProfile) {
+          setAuthBusy(false); setAuthError('Impossible d’enregistrer la demande pour le moment.'); return;
+        }
+        setUser(data.user);
+        registrationCompleted = true;
         setAuthBusy(false); setAuthMode(null); setToast('Votre compte existant a été reconnu. Bienvenue.');
         return;
       }
       setAuthBusy(false); setAuthError('Impossible d’enregistrer la demande pour le moment.'); return;
     }
 
-    await new Promise<void>((resolve) => window.setTimeout(resolve, 2000));
-    await loadProfile(data.user.id);
-    setAuthBusy(false); setAuthMode(null); setToast(isAdminRegistration ? 'Compte administrateur activé.' : 'Inscription enregistrée. Compte en attente d’activation.');
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 2000));
+      const loadedProfile = await loadProfile(data.user.id);
+      if (!loadedProfile) {
+        setAuthBusy(false); setAuthError('Impossible d’enregistrer la demande pour le moment.'); return;
+      }
+      setUser(data.user);
+      registrationCompleted = true;
+      setAuthBusy(false); setAuthMode(null); setToast(isAdminRegistration ? 'Compte administrateur activé.' : 'Inscription enregistrée. Compte en attente d’activation.');
+    } catch {
+      setAuthBusy(false);
+      setAuthError('Impossible d’enregistrer la demande pour le moment.');
+    } finally {
+      if (!registrationCompleted) {
+        try { await supabase.auth.signOut({ scope: 'local' }); } catch { /* keep the form available if local cleanup fails */ }
+        setUser(null);
+        setProfile(null);
+        setProfileLoading(false);
+      }
+      signUpInProgressRef.current = false;
+    }
   };
 
   const handleSignOut = async () => {
