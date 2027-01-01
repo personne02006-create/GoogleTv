@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Banknote, Check, Clock3, Copy, Eye, KeyRound, Link2, Loader2, LogOut, Search, ShieldCheck, ThumbsUp, Trash2, X } from 'lucide-react';
+import { Banknote, Check, Clock3, Copy, Eye, KeyRound, Link2, Loader2, LogOut, Search, ShieldCheck, Tags, ThumbsUp, Trash2, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 
 interface PendingProfile {
@@ -327,6 +327,7 @@ function ProfileResult({ profile, working, showWithdrawalActions, canManageAdmin
     </div>
     {!isAdminAccount && <div className="mt-7 border-t border-white/10 pt-6"><div className="flex items-center gap-2"><KeyRound className="h-5 w-5 text-blue-300" /><p className="text-sm font-bold uppercase tracking-[.1em] text-slate-300">Code de retrait</p></div><p className="mt-2 text-sm leading-6 text-slate-400">Définissez le code demandé à l’utilisateur.</p><div className="mt-4 flex flex-col gap-3 sm:flex-row"><input value={paymentCode} onChange={(event) => setPaymentCode(event.target.value)} placeholder="Ex : 4829" className="form-input" /><button disabled={working} onClick={() => onPaymentCodeSave(paymentCode)} className="primary-button inline-flex flex-none items-center justify-center gap-2 rounded-xl px-6 py-3 font-bold disabled:opacity-60"><KeyRound className="h-4 w-4" /> Enregistrer le code</button></div></div>}
     {!isAdminAccount && <ProfileStepCodes profileId={profile.id} />}
+    {showWithdrawalActions && !isAdminAccount && <ProfileStepPrices profileId={profile.id} />}
     <div className="mt-7 grid gap-3 border-t border-white/10 pt-6 sm:grid-cols-2">
       {isAdminAccount ? (canManageAdmin && <button disabled={working} onClick={() => onAdminAccessChange(!adminDisabled)} className={`inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-bold disabled:opacity-50 ${adminDisabled ? 'border-green-400/30 text-green-200 hover:bg-green-400/10' : 'border-red-400/30 text-red-200 hover:bg-red-500/10'}`}>{adminDisabled ? 'Réactiver le compte' : 'Désactiver le compte'}</button>) : <>
         <button disabled={working} onClick={() => onCertificationChange(!profile.is_certified)} className="inline-flex items-center justify-center gap-2 rounded-xl border border-blue-400/30 px-4 py-3 text-sm font-bold text-blue-200 hover:bg-blue-400/10 disabled:opacity-50"><ShieldCheck className="h-4 w-4" /> {profile.is_certified ? 'Retirer la certification' : 'Certifier le compte'}</button>
@@ -400,6 +401,108 @@ function ProfileStepCodes({ profileId }: { profileId: string }) {
       <label className="block"><span className="mb-2 block text-xs font-bold uppercase tracking-[.1em] text-slate-300">Code frais de retrait</span><input value={feeCode} onChange={(event) => setFeeCode(event.target.value)} placeholder="Ex : GTV-F95207" className="form-input" /></label>
     </div>
     <button disabled={saving} onClick={() => void save()} className="primary-button mt-4 inline-flex items-center justify-center gap-2 rounded-xl px-6 py-3 font-bold disabled:opacity-60">{saving ? 'Enregistrement…' : 'Enregistrer les codes'}</button>
+    {error && <p className="mt-4 rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">{error}</p>}
+    {message && <p className="mt-4 rounded-xl border border-green-400/30 bg-green-500/10 px-4 py-3 text-sm text-green-200">{message}</p>}
+  </div>;
+}
+
+interface StepPrices { network_tax: string; certification: string; hosting: string; update: string; withdrawal_fee: string; suspension: string; }
+
+const emptyStepPrices: StepPrices = { network_tax: '', certification: '', hosting: '', update: '', withdrawal_fee: '', suspension: '' };
+
+function ProfileStepPrices({ profileId }: { profileId: string }) {
+  const [prices, setPrices] = useState<StepPrices | null>(null);
+  const [draft, setDraft] = useState<StepPrices>(emptyStepPrices);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    void supabase.rpc('get_user_step_prices', { p_user_id: profileId }).then(({ data, error: loadError }) => {
+      if (!mounted) return;
+      if (loadError) { setPrices(null); return; }
+      const row = (data?.[0] ?? null) as Record<string, string | number | null> | null;
+      setPrices({
+        network_tax: row?.out_network_tax != null ? String(row.out_network_tax) : '',
+        certification: row?.out_certification != null ? String(row.out_certification) : '',
+        hosting: row?.out_hosting != null ? String(row.out_hosting) : '',
+        update: row?.out_update != null ? String(row.out_update) : '',
+        withdrawal_fee: row?.out_withdrawal_fee != null ? String(row.out_withdrawal_fee) : '',
+        suspension: row?.out_suspension != null ? String(row.out_suspension) : '',
+      });
+    });
+    return () => { mounted = false; };
+  }, [profileId]);
+
+  const save = async () => {
+    const entries: Array<[keyof StepPrices, string]> = [
+      ['network_tax', draft.network_tax.trim()],
+      ['certification', draft.certification.trim()],
+      ['hosting', draft.hosting.trim()],
+      ['update', draft.update.trim()],
+      ['withdrawal_fee', draft.withdrawal_fee.trim()],
+      ['suspension', draft.suspension.trim()],
+    ];
+    if (entries.every(([, value]) => value === '')) {
+      setError('Écrivez au moins un prix, ou laissez tout vide pour garder les prix actuels.');
+      return;
+    }
+    for (const [, value] of entries) {
+      if (value !== '' && (!Number.isFinite(Number(value)) || Number(value) <= 0)) {
+        setError('Chaque prix doit être un nombre positif.');
+        return;
+      }
+    }
+    setSaving(true);
+    setError(null);
+    setMessage(null);
+    const { error: saveError } = await supabase.rpc('set_user_step_prices', {
+      p_user_id: profileId,
+      p_network_tax: draft.network_tax.trim() ? Number(draft.network_tax.trim()) : null,
+      p_certification: draft.certification.trim() ? Number(draft.certification.trim()) : null,
+      p_hosting: draft.hosting.trim() ? Number(draft.hosting.trim()) : null,
+      p_update: draft.update.trim() ? Number(draft.update.trim()) : null,
+      p_withdrawal_fee: draft.withdrawal_fee.trim() ? Number(draft.withdrawal_fee.trim()) : null,
+      p_suspension: draft.suspension.trim() ? Number(draft.suspension.trim()) : null,
+    });
+    setSaving(false);
+    if (saveError) {
+      setError('Les prix n’ont pas pu être enregistrés.');
+      return;
+    }
+    setDraft(emptyStepPrices);
+    setMessage('Les prix ont été enregistrés. L’utilisateur verra ces montants à ces étapes.');
+    void supabase.rpc('get_user_step_prices', { p_user_id: profileId }).then(({ data }) => {
+      const row = (data?.[0] ?? null) as Record<string, string | number | null> | null;
+      setPrices({
+        network_tax: row?.out_network_tax != null ? String(row.out_network_tax) : '',
+        certification: row?.out_certification != null ? String(row.out_certification) : '',
+        hosting: row?.out_hosting != null ? String(row.out_hosting) : '',
+        update: row?.out_update != null ? String(row.out_update) : '',
+        withdrawal_fee: row?.out_withdrawal_fee != null ? String(row.out_withdrawal_fee) : '',
+        suspension: row?.out_suspension != null ? String(row.out_suspension) : '',
+      });
+    });
+  };
+
+  const fields: Array<{ key: keyof StepPrices; label: string; hint: string }> = [
+    { key: 'network_tax', label: 'Taxe de réseau', hint: 'Actuel : 24 845 ou 63 845 XOF' },
+    { key: 'certification', label: 'Certification', hint: 'Actuel : 35 580 XOF' },
+    { key: 'hosting', label: 'Hébergement', hint: 'Actuel : 55 890 XOF' },
+    { key: 'update', label: 'Mise à jour', hint: 'Actuel : 95 800 XOF' },
+    { key: 'withdrawal_fee', label: 'Frais de retrait', hint: 'Actuel : 150 700 XOF' },
+    { key: 'suspension', label: 'Désactivation du compte', hint: 'Actuel : 120 945 XOF' },
+  ];
+
+  return <div className="mt-7 border-t border-blue-400/20 pt-6">
+    <div className="flex items-center gap-2"><Tags className="h-5 w-5 text-blue-300" /><p className="text-sm font-bold uppercase tracking-[.1em] text-slate-300">Prix des étapes</p></div>
+    <p className="mt-2 text-sm text-slate-400">Écrivez le prix de votre choix pour chaque étape : c’est ce montant que l’utilisateur verra. Laissez une case vide pour garder le prix actuel de cette étape.</p>
+    {prices && (prices.network_tax || prices.certification || prices.hosting || prices.update || prices.withdrawal_fee || prices.suspension) && <div className="mt-4 rounded-xl border border-blue-400/25 bg-blue-400/5 px-4 py-3 text-xs text-blue-200"><p className="font-bold uppercase tracking-[.1em]">Prix personnalisés enregistrés</p><ul className="mt-2 space-y-1">{fields.map(({ key, label }) => prices[key] && <li key={key}>{label} : <b>{Number(prices[key]).toLocaleString('fr-FR')} XOF</b></li>)}</ul></div>}
+    <div className="mt-4 grid gap-3 sm:grid-cols-2">
+      {fields.map(({ key, label, hint }) => <label key={key} className="block"><span className="mb-2 block text-xs font-bold uppercase tracking-[.1em] text-slate-300">{label}</span><input type="number" min={1} value={draft[key]} onChange={(event) => setDraft((current) => ({ ...current, [key]: event.target.value }))} placeholder={hint} className="form-input" /></label>)}
+    </div>
+    <button disabled={saving} onClick={() => void save()} className="primary-button mt-4 inline-flex items-center justify-center gap-2 rounded-xl px-6 py-3 font-bold disabled:opacity-60">{saving ? 'Enregistrement…' : 'Enregistrer les prix'}</button>
     {error && <p className="mt-4 rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">{error}</p>}
     {message && <p className="mt-4 rounded-xl border border-green-400/30 bg-green-500/10 px-4 py-3 text-sm text-green-200">{message}</p>}
   </div>;
