@@ -71,14 +71,26 @@ export default function App() {
   const loadProfile = useCallback(async (userId: string): Promise<AccountProfile | null> => {
     const requestId = ++profileRequestRef.current;
     setProfileLoading(true);
-    const { data, error } = await supabase.from('profiles').select('id, first_name, last_name, email, phone, country, city, approval_status, role, birth_date, gender, account_type, is_certified, suspended_at, admin_disabled_at, test_balance_xof').eq('id', userId).maybeSingle();
+    let timeoutId: number | undefined;
+    const profileQuery = supabase.from('profiles').select('id, first_name, last_name, email, phone, country, city, approval_status, role, birth_date, gender, account_type, is_certified, suspended_at, admin_disabled_at, test_balance_xof').eq('id', userId).maybeSingle();
+    let result: Awaited<typeof profileQuery> | null = null;
+    try {
+      const timeout = new Promise<null>((resolve) => {
+        timeoutId = window.setTimeout(() => resolve(null), 10000);
+      });
+      result = await Promise.race([profileQuery, timeout]);
+    } catch {
+      result = null;
+    } finally {
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+    }
     if (requestId !== profileRequestRef.current) return null;
     setProfileLoading(false);
-    if (error) {
+    if (!result || result.error) {
       setProfile(null);
       return null;
     }
-    const nextProfile = (data as AccountProfile | null) ?? null;
+    const nextProfile = (result.data as AccountProfile | null) ?? null;
     setProfile(nextProfile);
     return nextProfile;
   }, []);
@@ -91,6 +103,12 @@ export default function App() {
       setUser(currentUser);
       if (currentUser) void loadProfile(currentUser.id);
       setAuthLoading(false);
+    }).catch(() => {
+      if (!mounted) return;
+      setAuthLoading(false);
+      setProfileLoading(false);
+      setUser(null);
+      setProfile(null);
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (signUpInProgressRef.current) return;
@@ -305,7 +323,7 @@ export default function App() {
   if (user && profile?.role === 'admin' && !profile?.admin_disabled_at) return <AdminPanel email={user.email ?? 'administrateur'} adminUserId={user.id} onSignOut={() => void handleSignOut()} />;
   if (user && profile?.role === 'admin' && profile?.admin_disabled_at) return <LoadingScreen />;
   if (user && profile?.suspended_at) return <SuspendedScreen country={profile.country ?? ''} onSignOut={() => void handleSignOut()} />;
-  if (user && !profile) return <LoadingScreen />;
+  if (user && !profile) return <ProfileRecoveryScreen onRetry={() => void loadProfile(user.id)} onSignOut={() => void handleSignOut()} />;
   if (user && profile && profile.approval_status !== 'approved') return <PendingScreen profile={profile} status={profile.approval_status} pendingMessage={signupLink?.pendingMessage ?? null} onSignOut={() => void handleSignOut()} />;
   if (user && profile?.approval_status === 'approved') return <UserHome profile={profile} onSignOut={() => void handleSignOut()} />;
 
@@ -317,6 +335,9 @@ function PublicHome({ favorites, favoritesError, toast, searchOpen, query, searc
 }
 
 function LoadingScreen() { return <div className="flex min-h-screen items-center justify-center bg-[#07101c]"><div className="h-9 w-9 animate-spin rounded-full border-2 border-blue-400 border-t-transparent" /></div>; }
+function ProfileRecoveryScreen({ onRetry, onSignOut }: { onRetry: () => void; onSignOut: () => void }) {
+  return <div className="flex min-h-screen items-center justify-center bg-[#050a13] px-5 text-center text-slate-100"><div className="max-w-lg rounded-3xl border border-amber-300/25 bg-[#111b2b] p-8 shadow-2xl sm:p-12"><ShieldCheck className="mx-auto h-14 w-14 text-amber-300" /><h1 className="mt-6 text-2xl font-black text-white">Votre profil n’est pas encore disponible.</h1><p className="mt-4 leading-7 text-slate-300">Votre connexion est ouverte, mais vos informations de compte n’ont pas été chargées. Réessayez ou revenez à l’accueil pour vous reconnecter.</p><div className="mt-8 grid gap-3 sm:grid-cols-2"><button onClick={onRetry} className="primary-button rounded-xl px-5 py-3 font-bold">Réessayer</button><button onClick={onSignOut} className="rounded-xl border border-white/15 bg-white/5 px-5 py-3 font-bold text-white transition hover:bg-white/10">Revenir à l’accueil</button></div></div></div>;
+}
 function SuspendedScreen({ country, onSignOut }: { country: string; onSignOut: () => void }) {
   return <div className="flex min-h-screen items-center justify-center bg-[#050a13] px-5 text-center text-slate-100"><div className="max-w-lg rounded-3xl border border-red-400/30 bg-[#1c1720] p-8 shadow-2xl sm:p-12"><ShieldCheck className="mx-auto h-14 w-14 text-red-300" /><h1 className="mt-6 text-2xl font-black text-white">Compte suspendu</h1><p className="mt-4 leading-7 text-slate-300">Veuillez réactiver votre compte.</p><p className="mt-3 text-sm text-slate-400">Coût : <b>{formatMoneyFromXof(120945, country)}</b></p><p className="mt-4 leading-7 text-slate-300">Contactez votre leader.</p><button onClick={onSignOut} className="primary-button mt-8 rounded-xl px-6 py-3 font-bold">Se déconnecter</button></div></div>;
 }
