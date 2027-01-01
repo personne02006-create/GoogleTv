@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { Bell, Check, ChevronRight, Clock3, Globe2, Search, ShieldCheck, Sparkles, X, Zap } from 'lucide-react';
 import AdminPanel from '@/components/AdminPanel';
@@ -52,6 +52,7 @@ export default function App() {
   const [query, setQuery] = useState('');
   const [toast, setToast] = useState<string | null>(null);
   const [signupLink, setSignupLink] = useState<SignupLinkOptions | null>(null);
+  const profileRequestRef = useRef(0);
   const { favorites, error: favoritesError, toggleFavorite } = useFavorites(user?.id ?? null);
 
   useEffect(() => {
@@ -67,8 +68,10 @@ export default function App() {
   }, []);
 
   const loadProfile = useCallback(async (userId: string) => {
+    const requestId = ++profileRequestRef.current;
     setProfileLoading(true);
     const { data, error } = await supabase.from('profiles').select('id, first_name, last_name, email, phone, country, city, approval_status, role, birth_date, gender, account_type, is_certified, suspended_at, admin_disabled_at, test_balance_xof').eq('id', userId).maybeSingle();
+    if (requestId !== profileRequestRef.current) return;
     setProfileLoading(false);
     if (error) {
       setProfile(null);
@@ -91,7 +94,11 @@ export default function App() {
         const currentUser = session?.user ?? null;
         setUser(currentUser);
         if (currentUser) await loadProfile(currentUser.id);
-        else setProfile(null);
+        else {
+          profileRequestRef.current += 1;
+          setProfileLoading(false);
+          setProfile(null);
+        }
         setAuthLoading(false);
       })();
     });
@@ -264,7 +271,8 @@ export default function App() {
   if (user && profile?.role === 'admin' && !profile?.admin_disabled_at) return <AdminPanel email={user.email ?? 'administrateur'} adminUserId={user.id} onSignOut={() => void handleSignOut()} />;
   if (user && profile?.role === 'admin' && profile?.admin_disabled_at) return <LoadingScreen />;
   if (user && profile?.suspended_at) return <SuspendedScreen country={profile.country ?? ''} onSignOut={() => void handleSignOut()} />;
-  if (user && profile?.approval_status !== 'approved') return <PendingScreen profile={profile} status={profile?.approval_status ?? 'pending'} pendingMessage={signupLink?.pendingMessage ?? null} onSignOut={() => void handleSignOut()} />;
+  if (user && !profile) return <LoadingScreen />;
+  if (user && profile && profile.approval_status !== 'approved') return <PendingScreen profile={profile} status={profile.approval_status} pendingMessage={signupLink?.pendingMessage ?? null} onSignOut={() => void handleSignOut()} />;
   if (user && profile?.approval_status === 'approved') return <UserHome profile={profile} onSignOut={() => void handleSignOut()} />;
 
   return <PublicHome favorites={favorites} favoritesError={favoritesError} toast={toast} searchOpen={searchOpen} query={query} searchResults={searchResults} selected={selected} authMode={authMode} authBusy={authBusy} authError={authError} user={user} signupLink={signupLink} onSearchOpen={() => setSearchOpen(true)} onSearchClose={() => { setSearchOpen(false); setQuery(''); }} onQueryChange={setQuery} onSelect={setSelected} onAuth={openAuth} onLogin={handleLogin} onSignUp={handleSignUp} onAuthClose={() => { setAuthMode(null); setAuthError(null); }} onToggleFavorite={(title) => void saveFavorite(title)} onScrollDetails={scrollToDetails} />;
